@@ -111,9 +111,9 @@ actor GroqProvider: UsageProvider {
         let resetsAt = reset.flatMap { resetDate($0, now: now) }
         return LimitWindow(
             id: id, label: label, usedFraction: used,
-            remaining: Int(safeRemaining.rounded()), resetsAt: resetsAt,
-            duration: TimeInterval(minutes * 60),
-            detail: "\(Int(safeRemaining.rounded())) of \(Int(limit.rounded())) remaining"
+            remaining: Int(safeRemaining.rounded()),
+            detail: "\(Int(safeRemaining.rounded())) of \(Int(limit.rounded())) remaining",
+            resetsAt: resetsAt, duration: TimeInterval(minutes * 60)
         )
     }
 
