@@ -128,6 +128,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // login is explicit, stays in Codenotch's own WKWebView store, and
             // the page-local requests are refreshed only after that login.
             let deepSeek = WebSessionProvider(site: Sites.deepSeek)
+            let perplexity = WebSessionProvider(site: Sites.perplexity)
             // QianwenAI's Token Plan is the same kind of provider: no usage API
             // to call, only a console, readable after the user signs in inside
             // this app's own WKWebView. Unlike MiniMax's sheet below, its ring
@@ -142,8 +143,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // Settings changes it, because the fetch URLs live on the site.
             let miniMaxWeb = WebSessionProvider(site: Sites.minimax(region: preferences.minimaxRegion))
             self.miniMaxWeb = miniMaxWeb
-            let webProviders: [WebSessionProvider] = [deepSeek, qianwen, qoder]
-            fleet.signInItems = [deepSeek, miniMaxWeb, qianwen, qoder].map { provider in
+            let webProviders: [WebSessionProvider] = [deepSeek, perplexity, qianwen, qoder]
+            fleet.signInItems = [deepSeek, miniMaxWeb, perplexity, qianwen, qoder].map { provider in
                 let name = provider.displayName
                 return (title: L10n.t("Sign in to \(name)…"),
                         action: { [weak provider] in provider?.presentSignIn() })
