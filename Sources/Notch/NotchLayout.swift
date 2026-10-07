@@ -7,13 +7,15 @@ enum NotchLayout {
     /// The depth the design frame fixes: a 44pt ring with an even margin
     /// either side of it.
     static let sideBodyDepth = Design.px(186)
+    /// Space between the menu-bar/notch band and Top's expanded strip.
+    static let topExpansionGap = Design.px(28)
 
     /// How deep the notch is, which is **not** the same on every edge.
     ///
     /// Turning the stack is more than a rotation. The percent label sits below
-    /// its ring, so Side and Top spend the stack's *length* — the ring leads
-    /// the cell and the label follows it down. Bottom keeps the horizontal
-    /// layout, where the label uses notch depth instead.
+    /// its ring, so Side spends the stack's *length* — the ring leads the cell
+    /// and the label follows it down. Horizontal Top and Bottom rows fit the
+    /// full cell into the notch's deeper body.
     static func bodyDepth(for edge: NotchEdge) -> CGFloat {
         edge.stackIsVertical ? sideBodyDepth : 2 * sideRingMargin + cellExtent
     }
@@ -279,9 +281,9 @@ enum NotchLayout {
 
     /// What one cell claims along the stack.
     ///
-    /// Down a Side or Top stack, the ring *and the label underneath it*: both
-    /// are on this axis. In the horizontal Bottom layout the label uses notch
-    /// depth instead, so the cell is the ring alone.
+    /// Down a Side stack, the ring *and the label underneath it* both claim
+    /// space on this axis. In a horizontal row the label uses notch depth, so
+    /// the cell claims only the ring's width.
     static func cellAlong(for edge: NotchEdge) -> CGFloat {
         edge.stackIsVertical ? cellExtent : ringDiameter
     }
@@ -293,12 +295,12 @@ enum NotchLayout {
 
     /// Padding at the start and the end of the stack.
     ///
-    /// Down a Side or Top stack these are the frame's own two numbers, and they
+    /// Down a Side stack these are the frame's own two numbers, and they
     /// should stay different: `padTop` measures the body's top to the first *ring*,
     /// `padBottom` measures the last *label* to the body's foot. They pad
     /// different things, so they are not the same size.
     ///
-    /// Across the horizontal Bottom layout the label has moved off this axis and both ends
+    /// Across a horizontal layout the label has moved off this axis and both ends
     /// are padding the same thing — a cell. Carrying the difference over there
     /// only pushes the stack off centre: with four rings it reads as a slightly
     /// heavy left end, and with one it is a ring visibly not in the middle of

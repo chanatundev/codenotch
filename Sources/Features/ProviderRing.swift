@@ -286,10 +286,8 @@ struct ProviderCell: View {
     var showsWeeklyReading: Bool = false
     /// Whether the percentage is drawn under the ring.
     ///
-    /// Off where the cell sits in a menu-bar strip beside the hardware notch:
-    /// the strip is the menu bar's height, which one ring already fills, and a
-    /// second line would be drawn in the bezel. The reading is still a hover
-    /// away in the card.
+    /// Off where the strip is too shallow for a reading below the ring. The
+    /// reading remains available in the hover card.
     var showsReading: Bool = true
 
     private var reading: ProviderReading {

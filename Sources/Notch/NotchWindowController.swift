@@ -335,9 +335,7 @@ final class NotchWindowController {
             // step away from where the notch had stopped.
             trailingExtent: isOptionDragging ? 0 : model.trailingExtent,
             leadingExtent: isOptionDragging ? 0 : model.leadingExtent,
-            heldBar: model.holdsOffTheCutout ? model.plainBarLength : nil,
-            topBodyDepth: model.edge == .top
-                ? NotchLayout.bodyDepth(for: model.edge) * model.sizeScale : nil
+            heldBar: model.holdsOffTheCutout ? model.plainBarLength : nil
         )
 
         if let panel {
@@ -861,8 +859,7 @@ final class NotchWindowController {
         let wing = model.cellWing
         let middle: CGPoint
         if model.edge == .top {
-            middle = CGPoint(x: panel.frame.minX - frame.minX
-                               + NotchLayout.bodyDepth(for: model.edge) * model.sizeScale / 2,
+            middle = CGPoint(x: panel.frame.minX - frame.minX + wing.lead + wing.length / 2,
                              y: 0)
         } else if model.edge.isVertical {
             middle = CGPoint(x: 0,
@@ -1095,8 +1092,7 @@ final class NotchWindowController {
     /// The hole on the screen the notch is on, if it is on the one edge that
     /// has one.
     private var heldCutout: HardwareNotch? {
-        guard model.edge == .top, !model.edge.stackIsVertical else { return nil }
-        return currentScreen()?.hardwareNotch
+        nil
     }
 
     /// **Picked up, it lets go of the hole.**
@@ -1178,21 +1174,36 @@ final class NotchWindowController {
     /// The notch itself, in panel coordinates with a top-left origin.
     private var notchRect: CGRect {
         let depth = model.notchDepth * model.sizeScale
-        let across = model.edge == .top
-            ? max(0, NotchLayout.bodyDepth(for: model.edge) * model.sizeScale - depth) / 2
-            : 0
         return placement.rect(
             along: model.wings.first?.lead ?? model.slack,
-            across: across,
+            across: model.activeTopOffset,
             length: model.drawnAlongExtent,
             depth: depth
         )
+    }
+
+    /// The hardware cutout remains the folded wake target. While Top is open
+    /// this rect only keeps the expansion alive; it is omitted from hit testing
+    /// so menu-bar clicks continue through the transparent panel.
+    private var topHardwareWakeRect: CGRect? {
+        guard model.edge == .top, let size = model.topHardwareNotchSize else { return nil }
+        let screenCentre = currentScreen()?.frame.midX ?? panel?.frame.midX ?? 0
+        let panelMinX = panel?.frame.minX ?? 0
+        let centreInPanel = screenCentre - panelMinX
+        return placement.rect(along: centreInPanel - size.width / 2,
+                              across: 0, length: size.width, depth: size.height)
+    }
+
+    private var topWakeRect: CGRect? {
+        guard model.edge == .top else { return nil }
+        return topHardwareWakeRect ?? pillRect
     }
 
     /// What wakes the folded notch. Larger than the pill it surrounds, and
     /// exactly the hardware notch when it is joined to one — see
     /// `NotchViewModel.wakeLength` for both halves of that.
     private var pillRect: CGRect {
+        if let topHardwareWakeRect { return topHardwareWakeRect }
         // Joined, that is both copies and the hole between them: the hardware's
         // own notch is part of the target, which is the whole point of the
         // notch being drawn as part of it.
@@ -1202,10 +1213,7 @@ final class NotchWindowController {
             ? (model.wings.first?.lead ?? model.slack)
             : model.restingAlongLead
                 + (model.restingLength * model.sizeScale - model.wakeLength) / 2
-        let across = model.edge == .top
-            ? max(0, NotchLayout.bodyDepth(for: model.edge) * model.sizeScale - model.wakeDepth) / 2
-            : 0
-        return placement.rect(along: lead, across: across, length: length, depth: model.wakeDepth)
+        return placement.rect(along: lead, across: 0, length: length, depth: model.wakeDepth)
     }
 
     /// The handle's bounding box, for deciding whether the panel takes events
@@ -1218,7 +1226,7 @@ final class NotchWindowController {
         let grip = gripRevealed ? [model.gripPoint] : []
         let boxes = (model.orbHandlePoints + grip).map { point -> CGRect in
             let centre = placement.point(along: model.handleWing.lead + point.x * model.sizeScale,
-                                         across: point.y * model.sizeScale)
+                                         across: model.activeTopOffset + point.y * model.sizeScale)
             return CGRect(x: centre.x - side / 2, y: centre.y - side / 2,
                           width: side, height: side)
         }
@@ -1233,7 +1241,7 @@ final class NotchWindowController {
         // be asked in the same space the shape was drawn in.
         model.isOnOrbHandle(
             along: (placement.along(of: local) - model.handleWing.lead) / model.sizeScale,
-            across: placement.across(of: local) / model.sizeScale
+            across: (placement.across(of: local) - model.activeTopOffset) / model.sizeScale
         )
     }
 
@@ -1248,7 +1256,7 @@ final class NotchWindowController {
     private func isOverGrip(_ local: CGPoint) -> Bool {
         model.isOnGrip(
             along: (placement.along(of: local) - model.handleWing.lead) / model.sizeScale,
-            across: placement.across(of: local) / model.sizeScale
+            across: (placement.across(of: local) - model.activeTopOffset) / model.sizeScale
         )
     }
 
@@ -1293,7 +1301,7 @@ final class NotchWindowController {
             along: centre - cardAlong / 2,
             // The card's own extent does not scale, and it begins where the
             // drawn notch ends.
-            across: model.notchDrawnDepth,
+            across: model.activeTopOffset + model.notchDrawnDepth,
             length: cardAlong,
             depth: NotchLayout.tailGap + NotchLayout.tailLength + cardAcross
         )
@@ -1306,7 +1314,7 @@ final class NotchWindowController {
         let centre = model.tooltipAlong(index: index, length: cardAlong)
         return placement.rect(
             along: centre - cardAlong / 2,
-            across: model.notchDrawnDepth,
+            across: model.activeTopOffset + model.notchDrawnDepth,
             length: cardAlong,
             depth: NotchLayout.tailGap + NotchLayout.tailLength + cardAcross
         )
@@ -1321,7 +1329,7 @@ final class NotchWindowController {
         let centre = model.cardAlong(centredOn: model.notchMiddleAlong, length: along)
         return placement.rect(
             along: centre - along / 2,
-            across: model.notchDrawnDepth,
+            across: model.activeTopOffset + model.notchDrawnDepth,
             length: along,
             depth: NotchLayout.tailGap + NotchLayout.tailLength + across
         )
@@ -1344,7 +1352,9 @@ final class NotchWindowController {
     }
 
     private func updateInteractiveRects() {
-        var rects = [liveRect]
+        // Top opens from hover over the bezel, but the transparent panel never
+        // takes menu-bar clicks while it is folded.
+        var rects = model.edge == .top && !model.isExpanded ? [] : [liveRect]
         if let card = updateCardRect { rects.append(card) }
         if model.isExpanded, let event = model.activeResetAlert, let card = resetCardRect(event: event) {
             rects.append(card)
@@ -1447,7 +1457,9 @@ final class NotchWindowController {
         // handleActiveSpaceOrAppChange: left ungated, the hover fold out-votes
         // "Always show" under a full-screen app while the other path keeps
         // restoring it — the notch ends up folding on every poll.
-        setExpanded(liveRect.contains(local) || overTooltip,
+        let onFoldedTopTarget = model.isExpanded
+            && topWakeRect?.contains(local) == true
+        setExpanded(liveRect.contains(local) || overTooltip || onFoldedTopTarget,
                     ignoreAlwaysOn: foldsForFullScreen && isFullScreenActive())
 
         var target: Int?

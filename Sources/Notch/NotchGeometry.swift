@@ -346,10 +346,7 @@ enum NotchGeometry {
         leadingExtent: CGFloat = 0,
         // The notch's own length when it is being dragged, nil otherwise — a
         // held notch is placed point for point with the pointer.
-        heldBar: CGFloat? = nil,
-        // Top's stack runs down from the bezel, so its body is centered inside
-        // the panel's cross-axis while the tooltip space extends to its side.
-        topBodyDepth: CGFloat? = nil
+        heldBar: CGFloat? = nil
     ) -> CGRect {
         let full = screen.frameValue
         let width = panelSize.width.rounded(.up)
@@ -368,18 +365,16 @@ enum NotchGeometry {
                           max: full.maxY - height + slack - leadingExtent)
             origin = CGPoint(x: full.minX, y: y)
         case .top:
-            // The provider column stays centered under the top edge. The
-            // hover card occupies the panel space to its right, so center the
-            // body itself rather than the wider panel around both.
-            let body = max(0, topBodyDepth ?? width)
-            let wanted = full.midX - body / 2 + alongOffset
+            // Top is a horizontal row now, so its entire panel centers on the
+            // display and the expanded body starts below the hardware band.
+            let wanted = full.midX - width / 2 + alongOffset
             let x = clamp(wanted,
-                          min: full.minX - slack,
-                          max: full.maxX - width + slack)
-            // The panel keeps vertical slack above and below the stack for
-            // tooltip placement. Move its top above the bezel by that slack so
-            // the stack's leading end still meets the screen edge.
-            origin = CGPoint(x: x, y: full.maxY - height + slack)
+                          min: full.minX - slack + leadingExtent,
+                          max: full.maxX - width + slack - trailingExtent)
+            // The panel is anchored to the physical edge. Top's expanded row
+            // uses an inset inside the panel to clear the menu bar and notch;
+            // its folded wake target remains at the edge.
+            origin = CGPoint(x: x, y: full.maxY - height)
         case .bottom:
             let x = clamp(full.midX - width / 2 + alongOffset,
                           min: full.minX - slack + leadingExtent,

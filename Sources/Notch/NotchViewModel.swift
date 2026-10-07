@@ -237,6 +237,16 @@ final class NotchViewModel: ObservableObject {
     /// the controller says otherwise, which reads as "no screen known yet".
     @Published var screenSize: CGSize = .zero
 
+    /// The folded Top target follows the physical cutout; the expanded strip
+    /// starts below the menu-bar/notch band with a small gap.
+    @Published private(set) var topHardwareNotchSize: CGSize?
+    @Published private(set) var topExpansionInset: CGFloat = 0
+
+    /// The open strip moves away from the edge while folded Top stays at it.
+    var activeTopOffset: CGFloat {
+        edge == .top && isExpanded ? topExpansionInset : 0
+    }
+
     /// Visible slice of the panel along its edge, in local stack coordinates.
     @Published var visibleAlongRange: ClosedRange<CGFloat>?
 
@@ -303,29 +313,26 @@ final class NotchViewModel: ObservableObject {
 
     /// Take the notch geometry of whichever screen the panel is on.
     ///
-    /// The display's own cutout arrives as two numbers and no more — see
-    /// `CutoutProximity`. There is no second layout here: the notch is one
-    /// shape on all four edges, and what the hole gets a say in is where the
-    /// top edge's panel starts (`NotchGeometry.panelFrame`) and how the leading
-    /// end of that one shape joins it. A top edge that laid itself out around
-    /// the hardware was a second design to keep working, and every measurement
-    /// in it had to be kept in step with a shape it did not share.
+    /// The hardware cutout supplies Top's folded hover target and the inset
+    /// that keeps its expanded body below the menu bar. The expanded strip
+    /// stays independent of the hardware shape.
     func adopt(screen: ScreenDescribing) {
-        // `frame`, not `visibleFrame`: the panel is centred on the full screen
-        // and may sit under the menu bar, so the menu bar is not room lost.
-        // Whether anything of this has been on screen yet.
         let settled = screenSize != .zero
-        let size = screen.frameValue.size
-        if screenSize != size { screenSize = size }
-        // Top grows as a centered column below the display edge. Its silhouette
-        // meets the hardware notch directly; the old split-wing bridge was for
-        // a horizontal bar running beside the hole.
+        let frame = screen.frameValue
+        let visible = screen.visibleFrameValue
+        if screenSize != frame.size { screenSize = frame.size }
+        let hardware = screen.hardwareNotch
+        let hardwareSize = hardware.map { CGSize(width: $0.width, height: $0.height) }
+        if topHardwareNotchSize != hardwareSize { topHardwareNotchSize = hardwareSize }
+        let reservedTop = max(0, max(frame.maxY - visible.maxY, hardware?.height ?? 0))
+        let inset = edge == .top ? reservedTop + NotchLayout.topExpansionGap : 0
+        if topExpansionInset != inset { topExpansionInset = inset }
+
+        // Top's expanded row sits below the cutout instead of joining it.
         let near: CutoutProximity? = edge == .top ? nil : NotchGeometry.cutoutProximity(
             for: screen, edge: edge, alongOffset: alongOffset,
             heldBar: holdsOffTheCutout ? plainBarLength : nil)
-        let side = edge == .top && !edge.stackIsVertical && screen.hardwareNotch != nil
-            && NotchGeometry.cutoutStanding(alongOffset: alongOffset).atTrailingEnd
-        if leavesTheCutoutAtItsTrailingEnd != side { leavesTheCutoutAtItsTrailingEnd = side }
+        if leavesTheCutoutAtItsTrailingEnd { leavesTheCutoutAtItsTrailingEnd = false }
         guard cutout != near else { return }
 
         // **The one change worth animating is taking the hole or letting go of
@@ -1128,7 +1135,7 @@ final class NotchViewModel: ObservableObject {
     /// Where the tooltip's tail tip sits, measured in from the bezel: just off
     /// the inner face of a shape that the extension has made deeper.
     var tooltipInset: CGFloat {
-        notchDrawnDepth + NotchLayout.tailGap
+        activeTopOffset + notchDrawnDepth + NotchLayout.tailGap
     }
 
     /// How deep the notch body reaches on screen — the design-frame depth at
@@ -1330,7 +1337,7 @@ final class NotchViewModel: ObservableObject {
                 - shapeLength(cellCount: cellCount)
                 - 2 * NotchLayout.cardCorner
         }
-        return screenSize.height / sizeScale
+        return (screenSize.height - (edge == .top ? topExpansionInset : 0)) / sizeScale
             - NotchLayout.bodyDepth(for: edge)
             - NotchLayout.tailLength
             - NotchLayout.tailGap
@@ -1409,7 +1416,8 @@ final class NotchViewModel: ObservableObject {
             edge: edge,
             length: cutoutSpan(cellCount: cellCount)
                 + 2 * NotchLayout.slack(for: edge, maxCardHeight: card, notchScale: sizeScale),
-            depth: NotchLayout.bodyDepth(for: edge) * sizeScale
+            depth: (edge == .top ? topExpansionInset : 0)
+                + NotchLayout.bodyDepth(for: edge) * sizeScale
                 + NotchLayout.tooltipDepth(for: edge, maxCardHeight: card)
         )
     }

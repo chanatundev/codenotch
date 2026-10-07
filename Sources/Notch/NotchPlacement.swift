@@ -6,8 +6,7 @@ import Foundation
 /// no opinion about the screen:
 ///
 /// - `along` runs the length of the provider stack, from its start to its end.
-/// - `across` measures across the cells. On side and bottom edges it points
-///   inward from the bezel; for Top it runs sideways across the column.
+/// - `across` measures across the cells, inward from the bezel.
 ///
 /// That is what lets `NotchLayout` stay the one-dimensional set of constants it
 /// already was: its maths never cared which screen axis the stack uses. This
@@ -23,7 +22,7 @@ struct NotchPlacement {
         switch edge {
         case .right:  return CGPoint(x: panelSize.width - across, y: along)
         case .left:   return CGPoint(x: across, y: along)
-        case .top:    return CGPoint(x: across, y: along)
+        case .top:    return CGPoint(x: along, y: across)
         case .bottom: return CGPoint(x: along, y: panelSize.height - across)
         }
     }
@@ -41,7 +40,7 @@ struct NotchPlacement {
         case .left:
             return CGRect(x: across, y: along, width: depth, height: length)
         case .top:
-            return CGRect(x: across, y: along, width: depth, height: length)
+            return CGRect(x: along, y: across, width: length, height: depth)
         case .bottom:
             return CGRect(x: along, y: panelSize.height - across - depth,
                           width: length, height: depth)
@@ -65,7 +64,7 @@ struct NotchPlacement {
         switch edge {
         case .right:  return panelSize.width - point.x
         case .left:   return point.x
-        case .top:    return point.x
+        case .top:    return point.y
         case .bottom: return panelSize.height - point.y
         }
     }

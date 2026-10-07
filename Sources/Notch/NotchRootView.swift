@@ -194,7 +194,7 @@ struct NotchRootView: View {
                         .frame(width: 300, height: 220)
                         .position(place.point(along: model.notchMiddleAlong,
                                               across: model.edge == .top
-                                                ? model.contentDepth * model.sizeScale / 2
+                                                ? model.activeTopOffset + model.contentDepth * model.sizeScale / 2
                                                 : model.contentDepth / 2))
                         .zIndex(10)
                 }
@@ -399,9 +399,7 @@ struct NotchRootView: View {
             // is joined to — see `NotchViewModel.wings`.
             .position(place.point(
                 along: wing.lead + wing.length / 2,
-                across: model.edge == .top
-                    ? NotchLayout.bodyDepth(for: model.edge) * model.sizeScale / 2
-                    : wing.depth / 2
+                across: (model.edge == .top ? model.activeTopOffset : 0) + wing.depth / 2
             ))
             // Pushed a shade past the bezel, and then clipped by the panel.
             //
@@ -552,7 +550,7 @@ struct NotchRootView: View {
     private func orbCentre(_ place: NotchPlacement) -> CGPoint {
         place.point(
             along: model.handleWing.lead + model.orbAlong * model.sizeScale,
-            across: model.orbInset * model.sizeScale
+            across: model.activeTopOffset + model.orbInset * model.sizeScale
         )
     }
 
