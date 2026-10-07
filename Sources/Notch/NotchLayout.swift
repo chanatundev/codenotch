@@ -11,14 +11,11 @@ enum NotchLayout {
     /// How deep the notch is, which is **not** the same on every edge.
     ///
     /// Turning the stack is more than a rotation. The percent label sits below
-    /// its ring, so on a side edge it spends the stack's *length* — the ring
-    /// leads the cell and the label follows it down. Turn the stack horizontal
-    /// and the label has nowhere to go but into the notch's *depth*, and 70pt
-    /// no longer fits a ring, a gap and a line of type. So a horizontal notch
-    /// is deeper, and it keeps the frame's margin around the ring to stay
-    /// recognisably the same object.
+    /// its ring, so Side and Top spend the stack's *length* — the ring leads
+    /// the cell and the label follows it down. Bottom keeps the horizontal
+    /// layout, where the label uses notch depth instead.
     static func bodyDepth(for edge: NotchEdge) -> CGFloat {
-        edge.isVertical ? sideBodyDepth : 2 * sideRingMargin + cellExtent
+        edge.stackIsVertical ? sideBodyDepth : 2 * sideRingMargin + cellExtent
     }
 
     /// Clear space between the ring and the bezel, from the design frame.
@@ -282,14 +279,11 @@ enum NotchLayout {
 
     /// What one cell claims along the stack.
     ///
-    /// Down a side edge, the ring *and the label underneath it*: both are on
-    /// this axis. Across a horizontal one the label has moved into the depth,
-    /// so the cell is the ring alone. Giving the horizontal case the vertical
-    /// figure leaves 27pt of nothing between every pair of rings, on top of the
-    /// spacing the frame already puts there — which is what made the top and
-    /// bottom bars read as far too spread out.
+    /// Down a Side or Top stack, the ring *and the label underneath it*: both
+    /// are on this axis. In the horizontal Bottom layout the label uses notch
+    /// depth instead, so the cell is the ring alone.
     static func cellAlong(for edge: NotchEdge) -> CGFloat {
-        edge.isVertical ? cellExtent : ringDiameter
+        edge.stackIsVertical ? cellExtent : ringDiameter
     }
 
     /// Ring centre to ring centre.
@@ -299,23 +293,23 @@ enum NotchLayout {
 
     /// Padding at the start and the end of the stack.
     ///
-    /// Down a side edge these are the frame's own two numbers, and they should
-    /// stay different: `padTop` measures the body's top to the first *ring*,
+    /// Down a Side or Top stack these are the frame's own two numbers, and they
+    /// should stay different: `padTop` measures the body's top to the first *ring*,
     /// `padBottom` measures the last *label* to the body's foot. They pad
     /// different things, so they are not the same size.
     ///
-    /// Across a horizontal edge the label has moved off this axis and both ends
+    /// Across the horizontal Bottom layout the label has moved off this axis and both ends
     /// are padding the same thing — a cell. Carrying the difference over there
     /// only pushes the stack off centre: with four rings it reads as a slightly
     /// heavy left end, and with one it is a ring visibly not in the middle of
     /// its own notch. So the two become one number, their mean, which leaves
     /// the bar exactly as long as it would have been.
     static func padStart(for edge: NotchEdge) -> CGFloat {
-        edge.isVertical ? padTop : (padTop + padBottom) / 2
+        edge.stackIsVertical ? padTop : (padTop + padBottom) / 2
     }
 
     static func padEnd(for edge: NotchEdge) -> CGFloat {
-        edge.isVertical ? padBottom : (padTop + padBottom) / 2
+        edge.stackIsVertical ? padBottom : (padTop + padBottom) / 2
     }
 
     /// Distance from the start of the whole shape to cell `index`'s ring centre.
@@ -510,7 +504,7 @@ enum NotchLayout {
     static func slack(for edge: NotchEdge,
                       maxCardHeight: CGFloat = defaultMaxCardHeight,
                       notchScale: CGFloat = 1) -> CGFloat {
-        edge.isVertical
+        edge.stackIsVertical
             ? max(endSlack * notchScale, maxCardHeight / 2 + cardCorner)
             : max(endSlack * notchScale, cardWidth / 2 + cardCorner)
     }
@@ -592,6 +586,6 @@ enum NotchLayout {
         // Beside a side edge's notch the update card has to fit too, and it is
         // wider than a tooltip: held to the tooltip's width, the window cut
         // its far side off.
-        (edge.isVertical ? max(cardWidth, updateCardWidth) : maxCardHeight) + tailLength + tailGap
+        (edge.stackIsVertical ? max(cardWidth, updateCardWidth) : maxCardHeight) + tailLength + tailGap
     }
 }

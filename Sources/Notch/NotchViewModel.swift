@@ -317,10 +317,13 @@ final class NotchViewModel: ObservableObject {
         let settled = screenSize != .zero
         let size = screen.frameValue.size
         if screenSize != size { screenSize = size }
-        let near = NotchGeometry.cutoutProximity(
+        // Top grows as a centered column below the display edge. Its silhouette
+        // meets the hardware notch directly; the old split-wing bridge was for
+        // a horizontal bar running beside the hole.
+        let near: CutoutProximity? = edge == .top ? nil : NotchGeometry.cutoutProximity(
             for: screen, edge: edge, alongOffset: alongOffset,
             heldBar: holdsOffTheCutout ? plainBarLength : nil)
-        let side = edge == .top && screen.hardwareNotch != nil
+        let side = edge == .top && !edge.stackIsVertical && screen.hardwareNotch != nil
             && NotchGeometry.cutoutStanding(alongOffset: alongOffset).atTrailingEnd
         if leavesTheCutoutAtItsTrailingEnd != side { leavesTheCutoutAtItsTrailingEnd = side }
         guard cutout != near else { return }
@@ -489,7 +492,8 @@ final class NotchViewModel: ObservableObject {
     var wings: [Wing] {
         let drawn = notchLength * sizeScale
         guard let cutout else {
-            return [Wing(id: 0, lead: slack + (shapeLength * sizeScale - drawn) / 2,
+            let lead = edge == .top ? slack : slack + (shapeLength * sizeScale - drawn) / 2
+            return [Wing(id: 0, lead: lead,
                          onTheLeft: false, carriesCells: true,
                          length: drawn, depth: notchDepth)]
         }
@@ -728,6 +732,7 @@ final class NotchViewModel: ObservableObject {
     /// Where the folded notch starts along the panel, whatever state it is in
     /// right now — the hit region that wakes it has to know where it will be.
     var restingAlongLead: CGFloat {
+        if edge == .top { return slack }
         guard cutout == nil else {
             return wings.first { $0.length > 0 }?.lead ?? slack
         }
@@ -1038,7 +1043,8 @@ final class NotchViewModel: ObservableObject {
     /// One flare in from the bezel, level with the flare's own centre — the
     /// flare as drawn, see `flare`.
     var orbInset: CGFloat {
-        mergesWithCutout ? drawnFlare : NotchLayout.orbInsetFromEdge
+        if edge == .top { return contentDepth / 2 }
+        return mergesWithCutout ? drawnFlare : NotchLayout.orbInsetFromEdge
     }
 
     /// The arc's radius and offset **as the orb's own view needs them**.
@@ -1058,6 +1064,7 @@ final class NotchViewModel: ObservableObject {
     }
 
     var orbArcOffset: CGSize {
+        if edge == .top { return .zero }
         guard orbHugsCorner else { return .zero }
         let inward = CGPoint(x: -edge.outward.x, y: -edge.outward.y)
         let back = -NotchLayout.orbCornerOffset(corner: drawnCornerRadius, scale: orbScale)
@@ -1157,7 +1164,7 @@ final class NotchViewModel: ObservableObject {
 
     private func cellSpacing(cellCount: Int, on edge: NotchEdge? = nil) -> CGFloat {
         let edge = edge ?? self.edge
-        guard edge.isVertical, screenSize.height > 0, cellCount > 1 else {
+        guard edge.stackIsVertical, screenSize.height > 0, cellCount > 1 else {
             return NotchLayout.cellSpacing
         }
         // Extra model cells spend the gaps first. Reserve the cards actually
@@ -1226,7 +1233,7 @@ final class NotchViewModel: ObservableObject {
                 NotchLayout.ringCenter(index: $0, edge: edge, flare: flare, spacing: spacing) * scale
             },
             ringAcross: depth / 2 * scale,
-            cellShift: edge.isVertical && showsCellReading
+            cellShift: edge.stackIsVertical && showsCellReading
                 ? (NotchLayout.cellExtent - NotchLayout.ringDiameter) / 2 * scale : 0)
     }
 
@@ -1318,7 +1325,7 @@ final class NotchViewModel: ObservableObject {
     /// against the raw height would be drawn a quarter taller than it was
     /// budgeted for, and run off the bottom of a small display.
     private func cardBudget(cellCount: Int) -> CGFloat {
-        if edge.isVertical {
+        if edge.stackIsVertical {
             return screenSize.height / sizeScale
                 - shapeLength(cellCount: cellCount)
                 - 2 * NotchLayout.cardCorner

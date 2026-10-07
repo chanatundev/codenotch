@@ -193,7 +193,9 @@ struct NotchRootView: View {
                     ConfettiView { model.showConfetti = false }
                         .frame(width: 300, height: 220)
                         .position(place.point(along: model.notchMiddleAlong,
-                                              across: model.contentDepth / 2))
+                                              across: model.edge == .top
+                                                ? model.contentDepth * model.sizeScale / 2
+                                                : model.contentDepth / 2))
                         .zIndex(10)
                 }
             }
@@ -397,7 +399,9 @@ struct NotchRootView: View {
             // is joined to — see `NotchViewModel.wings`.
             .position(place.point(
                 along: wing.lead + wing.length / 2,
-                across: wing.depth / 2
+                across: model.edge == .top
+                    ? NotchLayout.bodyDepth(for: model.edge) * model.sizeScale / 2
+                    : wing.depth / 2
             ))
             // Pushed a shade past the bezel, and then clipped by the panel.
             //
@@ -467,7 +471,7 @@ struct NotchRootView: View {
                 // the hover bands and the tooltip tails. Across a horizontal
                 // edge that is the ring alone — the label sits below it, in the
                 // notch's depth, and claims nothing here.
-                .frame(width: model.edge.isVertical ? nil : NotchLayout.cellAlong(for: model.edge))
+                .frame(width: model.edge.stackIsVertical ? nil : NotchLayout.cellAlong(for: model.edge))
                 .opacity(model.isExpanded ? 1 : 0)
                 // A short slide toward the edge, no scaling: the clip is
                 // already doing the concealing, and scaling on top of it
@@ -484,7 +488,7 @@ struct NotchRootView: View {
         }
 
         Group {
-            if model.edge.isVertical {
+            if model.edge.stackIsVertical {
                 VStack(spacing: model.cellSpacing) { stack }
                     .padding(.top, leadIn)
                     // The contents keep the expanded layout while folding, so
@@ -582,7 +586,7 @@ struct NotchRootView: View {
     static let gripReturn = Animation.easeIn(duration: 0.2)
 
     private func tooltipLength(_ snapshot: ProviderSnapshot) -> CGFloat {
-        model.edge.isVertical ? cardAcross(snapshot) : NotchLayout.cardWidth
+        model.edge.stackIsVertical ? cardAcross(snapshot) : NotchLayout.cardWidth
     }
 
     /// The card's extent across the stack (its height on a horizontal edge).
@@ -617,7 +621,7 @@ struct NotchRootView: View {
     private func tooltipCentre(
         _ place: NotchPlacement, index: Int, snapshot: ProviderSnapshot
     ) -> CGPoint {
-        let card = model.edge.isVertical ? NotchLayout.cardWidth : cardAcross(snapshot)
+        let card = model.edge.stackIsVertical ? NotchLayout.cardWidth : cardAcross(snapshot)
         // The ring it points at has moved with the notch, so the tail follows
         // it — but the card beyond the tail is drawn at its own size, and
         // `tooltipInset` already ends where the drawn notch does.
@@ -632,19 +636,19 @@ struct NotchRootView: View {
     private var updateCardAlong: CGFloat {
         let size = UpdateCard.size(for: model.edge.tooltipDirection)
         return model.cardAlong(centredOn: model.notchMiddleAlong,
-                               length: model.edge.isVertical ? size.height : size.width)
+                               length: model.edge.stackIsVertical ? size.height : size.width)
     }
 
     private func updateCardCentre(_ place: NotchPlacement) -> CGPoint {
         let size = UpdateCard.size(for: model.edge.tooltipDirection)
-        let across = model.edge.isVertical ? size.width : size.height
+        let across = model.edge.stackIsVertical ? size.width : size.height
         return place.point(along: updateCardAlong,
                            across: model.tooltipInset + (NotchLayout.tailLength + across) / 2)
     }
 
     private func resetCardCentre(_ place: NotchPlacement, index: Int) -> CGPoint {
-        let card = model.edge.isVertical ? NotchLayout.cardWidth : UsageResetCard.cardHeight
-        let cardAlong = model.edge.isVertical ? UsageResetCard.cardHeight : NotchLayout.cardWidth
+        let card = model.edge.stackIsVertical ? NotchLayout.cardWidth : UsageResetCard.cardHeight
+        let cardAlong = model.edge.stackIsVertical ? UsageResetCard.cardHeight : NotchLayout.cardWidth
         return place.point(
             along: model.tooltipAlong(index: index, length: cardAlong),
             across: model.tooltipInset + (NotchLayout.tailLength + card) / 2

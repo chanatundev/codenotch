@@ -15,10 +15,15 @@ enum NotchEdge: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
-    /// True when the stack runs down the screen rather than across it.
+    /// True when the screen edge itself runs vertically.
     var isVertical: Bool { self == .right || self == .left }
 
-    /// Where the tooltip goes: away from the bezel, always.
+    /// True when provider cells run down the screen. Top uses a vertical
+    /// column that grows inward from the top edge, like the side layouts.
+    var stackIsVertical: Bool { isVertical || self == .top }
+
+    /// Where the tooltip extends from the notch. Top opens to the right of its
+    /// vertical column, matching the side layouts.
     enum TooltipDirection: Equatable {
         case leading    // card to the left of the notch
         case trailing   // card to the right of it
@@ -30,7 +35,7 @@ enum NotchEdge: String, CaseIterable, Identifiable {
         switch self {
         case .right:  return .leading
         case .left:   return .trailing
-        case .top:    return .down
+        case .top:    return .trailing
         case .bottom: return .up
         }
     }
@@ -47,11 +52,10 @@ enum NotchEdge: String, CaseIterable, Identifiable {
         }
     }
 
-    /// A unit vector along the stack, in the same panel coordinates as
-    /// `outward`. Perpendicular to it by construction: the stack runs *along*
-    /// the bezel, and `across` leaves the bezel at a right angle.
+    /// A unit vector along the provider stack. Side and bottom stacks follow
+    /// their screen edge; Top runs inward from the top edge.
     var alongDirection: CGPoint {
-        isVertical ? CGPoint(x: 0, y: 1) : CGPoint(x: 1, y: 0)
+        stackIsVertical ? CGPoint(x: 0, y: 1) : CGPoint(x: 1, y: 0)
     }
 
     var title: String {
@@ -70,7 +74,7 @@ enum NotchEdge: String, CaseIterable, Identifiable {
         case .left:
             return L10n.t("Attached to the left-hand screen edge. Option-drag to move up or down.")
         case .top:
-            return L10n.t("A wide bar across the top, readings side by side. On a Mac with a notch of its own it runs up to meet it, so the two read as one shape.")
+            return L10n.t("A vertical provider stack attached to the top edge, with the bar growing downward and widening to fit each reading.")
         case .bottom:
             return L10n.t("Attached to the bottom screen edge. Option-drag to move left or right.")
         }

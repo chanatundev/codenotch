@@ -243,6 +243,32 @@ struct SideNotchShape: Shape {
     }
 
     func path(in rect: CGRect) -> Path {
+        if edge == .top {
+            // Top is a vertical stack now: its first end meets the screen
+            // edge, the body widens to either side, and the far end rounds off
+            // below the last provider just like the side layouts.
+            let width = rect.width
+            let height = rect.height
+            let radius = min(max(cornerRadius, 0), width / 2, height / 2)
+            var column = Path()
+            column.move(to: CGPoint(x: 0, y: 0))
+            column.addLine(to: CGPoint(x: width, y: 0))
+            column.addLine(to: CGPoint(x: width, y: height - radius))
+            if radius > 0 {
+                column.addArc(center: CGPoint(x: width - radius, y: height - radius),
+                              radius: radius, startAngle: .degrees(0),
+                              endAngle: .degrees(90), clockwise: true)
+                column.addLine(to: CGPoint(x: radius, y: height))
+                column.addArc(center: CGPoint(x: radius, y: height - radius),
+                              radius: radius, startAngle: .degrees(90),
+                              endAngle: .degrees(180), clockwise: true)
+            } else {
+                column.addLine(to: CGPoint(x: 0, y: height))
+            }
+            column.closeSubpath()
+            return column.applying(CGAffineTransform(translationX: rect.minX, y: rect.minY))
+        }
+
         // Canonical space: depth across the shape, length along it. For a side
         // edge that is already width x height; for a horizontal one it is the
         // rect turned on its side. The bezel is at `maxX`.

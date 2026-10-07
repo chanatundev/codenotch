@@ -18,7 +18,7 @@ enum MoveHandle {
     /// bottom.
     static func restingTrim(for edge: NotchEdge, convex: Bool) -> ClosedRange<CGFloat> {
         let settings = SettingsOrb.restingTrim(for: edge, convex: convex)
-        return mirroredAlongStack(settings, isVertical: edge.isVertical)
+        return mirroredAlongStack(settings, isVertical: edge.stackIsVertical)
     }
 
     /// Reflects a quadrant across the axis that runs *out of* the screen edge,
@@ -92,7 +92,7 @@ struct MoveGrip: View, Animatable {
         for line in [-0.5, 0.5] as [CGFloat] {
             for row in [-1, 0, 1] as [CGFloat] {
                 let along = line * pitch, across = row * pitch
-                points.append(edge.isVertical ? CGPoint(x: across, y: along)
+                points.append(edge.stackIsVertical ? CGPoint(x: across, y: along)
                                               : CGPoint(x: along, y: across))
             }
         }

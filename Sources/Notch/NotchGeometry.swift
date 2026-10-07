@@ -346,7 +346,10 @@ enum NotchGeometry {
         leadingExtent: CGFloat = 0,
         // The notch's own length when it is being dragged, nil otherwise — a
         // held notch is placed point for point with the pointer.
-        heldBar: CGFloat? = nil
+        heldBar: CGFloat? = nil,
+        // Top's stack runs down from the bezel, so its body is centered inside
+        // the panel's cross-axis while the tooltip space extends to its side.
+        topBodyDepth: CGFloat? = nil
     ) -> CGRect {
         let full = screen.frameValue
         let width = panelSize.width.rounded(.up)
@@ -365,64 +368,18 @@ enum NotchGeometry {
                           max: full.maxY - height + slack - leadingExtent)
             origin = CGPoint(x: full.minX, y: y)
         case .top:
-            // **Merged into the display's own cutout, where it has one.**
-            //
-            // The notch is drawn the same way on all four edges — see
-            // `NotchViewModel`, which knows nothing about the hardware. The
-            // one thing the cutout decides is where the top edge's notch
-            // *sits*, and that is settled here.
-            //
-            // Not centred, which buries it in the hole: that band is not a dim
-            // part of the screen, it is absent, and anything drawn there is not
-            // on screen at all. Not below it either — dropping the panel clear
-            // of the hole leaves the notch hanging in the wallpaper under the
-            // cutout, attached to nothing.
-            //
-            // And not beside it with a gap, which is what this was first. Two
-            // black shapes ten points apart on the same bezel do not read as
-            // two things, they read as one thing with a fault in it. So the
-            // notch starts `cutoutOverlap` *inside* the hole and flows out of
-            // it — one silhouette, joined by `SideNotchShape.Cutout`.
-            //
-            // Measured on the *visible* notch, not the panel: the panel
-            // carries `slack` at each end for a hover card that is usually not
-            // there, so the notch inside it starts that much in from its edge.
-            //
-            // Written as "pin this end of the bar to that wall of the hole"
-            // rather than as an offset from centre, because that is the whole
-            // of it: `cutoutStanding` says which end and how far inside, on
-            // either side, and it answers for positions that are no longer a
-            // join at all — so the notch goes on travelling with the nudge
-            // after it has let go of the hole, out past it rather than back to
-            // the middle of the screen.
-            var wanted: CGFloat = full.midX - width / 2 + alongOffset
-            if let bar = heldBar, let cutout = screen.hardwareNotch {
-                // In the hand: the window that holds a pair while the notch is
-                // anywhere near the hole, so letting go into a join does not
-                // move it, and the plain pin beside the hole once it is not.
-                wanted = cutoutFreelyNear(alongOffset: alongOffset, width: cutout.width, bar: bar)
-                    ? full.midX - width / 2
-                    : full.midX + cutout.width / 2 - cutoutOverlap + alongOffset - slack
-            } else if cutoutProximity(for: screen, edge: edge, alongOffset: alongOffset) != nil {
-                // **Centred on the hole, joined or not.**
-                //
-                // Joined the notch is a pair either side of the cutout and the
-                // panel holds both; not joined it is one bar beside it and the
-                // panel holds the room the other would need. The same window
-                // either way, deliberately: taking the hole must not move it.
-                // Where each copy sits inside it is `NotchViewModel.wings`.
-                wanted = full.midX - width / 2
-            } else if let cutout = screen.hardwareNotch {
-                let bar: CGFloat = width - 2 * slack
-                let stand = cutoutStanding(alongOffset: alongOffset)
-                wanted = stand.atTrailingEnd
-                    ? full.midX - cutout.width / 2 + stand.overlap - bar - slack
-                    : full.midX + cutout.width / 2 - stand.overlap - slack
-            }
+            // The provider column stays centered under the top edge. The
+            // hover card occupies the panel space to its right, so center the
+            // body itself rather than the wider panel around both.
+            let body = max(0, topBodyDepth ?? width)
+            let wanted = full.midX - body / 2 + alongOffset
             let x = clamp(wanted,
-                          min: full.minX - slack + leadingExtent,
-                          max: full.maxX - width + slack - trailingExtent)
-            origin = CGPoint(x: x, y: full.maxY - height)
+                          min: full.minX - slack,
+                          max: full.maxX - width + slack)
+            // The panel keeps vertical slack above and below the stack for
+            // tooltip placement. Move its top above the bezel by that slack so
+            // the stack's leading end still meets the screen edge.
+            origin = CGPoint(x: x, y: full.maxY - height + slack)
         case .bottom:
             let x = clamp(full.midX - width / 2 + alongOffset,
                           min: full.minX - slack + leadingExtent,

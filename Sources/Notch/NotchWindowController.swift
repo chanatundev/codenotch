@@ -335,7 +335,9 @@ final class NotchWindowController {
             // step away from where the notch had stopped.
             trailingExtent: isOptionDragging ? 0 : model.trailingExtent,
             leadingExtent: isOptionDragging ? 0 : model.leadingExtent,
-            heldBar: model.holdsOffTheCutout ? model.plainBarLength : nil
+            heldBar: model.holdsOffTheCutout ? model.plainBarLength : nil,
+            topBodyDepth: model.edge == .top
+                ? NotchLayout.bodyDepth(for: model.edge) * model.sizeScale : nil
         )
 
         if let panel {
@@ -391,7 +393,7 @@ final class NotchWindowController {
         // can extend offscreen, while the tooltip itself must stay visible.
         if let panel {
             let visible = panel.frame.intersection(screen.frame)
-            let range: ClosedRange<CGFloat> = model.edge.isVertical
+            let range: ClosedRange<CGFloat> = model.edge.stackIsVertical
                 ? (panel.frame.maxY - visible.maxY)...(panel.frame.maxY - visible.minY)
                 : (visible.minX - panel.frame.minX)...(visible.maxX - panel.frame.minX)
             if model.visibleAlongRange != range { model.visibleAlongRange = range }
@@ -502,7 +504,10 @@ final class NotchWindowController {
     private func resting(_ place: CGFloat, on track: BorderTrack) -> CGFloat {
         let (edge, along) = track.place(at: place)
         if let screen = currentScreen(), besideTheHole(place, on: track, screen: screen) { return place }
-        let half = travelSize(edge).length / 2
+        let edgeFootprint = edge == .top
+            ? NotchLayout.bodyDepth(for: edge) * model.sizeScale
+            : travelSize(edge).length
+        let half = edgeFootprint / 2
         let size = edge.isVertical ? track.height : track.width
         // The room the handles keep at each end once it is down — worked out
         // for a notch clear of the hole, which is where this one lands, not
@@ -510,7 +515,7 @@ final class NotchWindowController {
         // and was then pushed out of it by that much in a frame: a landing
         // and then a jump. On the top edge of a display with a notch it was
         // not kept at all.
-        let room = model.freeTrailingExtent
+        let room = edge == .top ? 0 : model.freeTrailingExtent
         // The notch's leading end is at the smaller `along` on every edge;
         // the settings button and its grip are past its trailing one.
         let low = half, high = size - half - room
@@ -674,6 +679,11 @@ final class NotchWindowController {
     private func show(at place: CGFloat, on screen: NSScreen) {
         let frame = screen.frame
         let track = BorderTrack(width: frame.width, height: frame.height)
+        if track.place(at: place).edge == .top, model.edge == .top {
+            endOverlay(at: place, on: track, frame: frame)
+            put(at: place, on: track, frame: frame)
+            return
+        }
         if besideTheHole(place, on: track, screen: screen) {
             endOverlay(at: place, on: track, frame: frame)
             put(at: place, on: track, frame: frame)
@@ -687,6 +697,7 @@ final class NotchWindowController {
 
     /// Whether a middle at `place` has the notch within the Mac's notch's reach.
     private func besideTheHole(_ place: CGFloat, on track: BorderTrack, screen: NSScreen) -> Bool {
+        guard !model.edge.stackIsVertical else { return false }
         guard let cutout = screen.hardwareNotch else { return false }
         let (edge, along) = track.place(at: place)
         guard edge == .top else { return false }
@@ -848,9 +859,18 @@ final class NotchWindowController {
         pointerReading = Self.reading(of: local, on: track, nearest: model.edge)
         guard let panel else { grip = 0; return }
         let wing = model.cellWing
-        let middle = model.edge.isVertical
-            ? CGPoint(x: 0, y: frame.maxY - panel.frame.maxY + wing.lead + wing.length / 2)
-            : CGPoint(x: panel.frame.minX - frame.minX + wing.lead + wing.length / 2, y: 0)
+        let middle: CGPoint
+        if model.edge == .top {
+            middle = CGPoint(x: panel.frame.minX - frame.minX
+                               + NotchLayout.bodyDepth(for: model.edge) * model.sizeScale / 2,
+                             y: 0)
+        } else if model.edge.isVertical {
+            middle = CGPoint(x: 0,
+                             y: frame.maxY - panel.frame.maxY + wing.lead + wing.length / 2)
+        } else {
+            middle = CGPoint(x: panel.frame.minX - frame.minX + wing.lead + wing.length / 2,
+                             y: 0)
+        }
         var distance = track.position(on: model.edge, of: middle)
             - Self.place(of: local, on: track, by: pointerReading)
         if distance > track.perimeter / 2 { distance -= track.perimeter }
@@ -1075,7 +1095,7 @@ final class NotchWindowController {
     /// The hole on the screen the notch is on, if it is on the one edge that
     /// has one.
     private var heldCutout: HardwareNotch? {
-        guard model.edge == .top else { return nil }
+        guard model.edge == .top, !model.edge.stackIsVertical else { return nil }
         return currentScreen()?.hardwareNotch
     }
 
@@ -1157,11 +1177,15 @@ final class NotchWindowController {
 
     /// The notch itself, in panel coordinates with a top-left origin.
     private var notchRect: CGRect {
-        placement.rect(
+        let depth = model.notchDepth * model.sizeScale
+        let across = model.edge == .top
+            ? max(0, NotchLayout.bodyDepth(for: model.edge) * model.sizeScale - depth) / 2
+            : 0
+        return placement.rect(
             along: model.wings.first?.lead ?? model.slack,
-            across: 0,
+            across: across,
             length: model.drawnAlongExtent,
-            depth: model.notchDepth * model.sizeScale
+            depth: depth
         )
     }
 
@@ -1178,7 +1202,10 @@ final class NotchWindowController {
             ? (model.wings.first?.lead ?? model.slack)
             : model.restingAlongLead
                 + (model.restingLength * model.sizeScale - model.wakeLength) / 2
-        return placement.rect(along: lead, across: 0, length: length, depth: model.wakeDepth)
+        let across = model.edge == .top
+            ? max(0, NotchLayout.bodyDepth(for: model.edge) * model.sizeScale - model.wakeDepth) / 2
+            : 0
+        return placement.rect(along: lead, across: across, length: length, depth: model.wakeDepth)
     }
 
     /// The handle's bounding box, for deciding whether the panel takes events
@@ -1259,8 +1286,8 @@ final class NotchWindowController {
         )
         // Across the stack the region is the card, its tail, and the gap the
         // pointer has to cross. Along it, the card's own extent.
-        let cardAcross = model.edge.isVertical ? NotchLayout.cardWidth : cardHeight
-        let cardAlong = model.edge.isVertical ? cardHeight : NotchLayout.cardWidth
+        let cardAcross = model.edge.stackIsVertical ? NotchLayout.cardWidth : cardHeight
+        let cardAlong = model.edge.stackIsVertical ? cardHeight : NotchLayout.cardWidth
         let centre = model.tooltipAlong(index: index, length: cardAlong)
         return placement.rect(
             along: centre - cardAlong / 2,
@@ -1274,8 +1301,8 @@ final class NotchWindowController {
 
     private func resetCardRect(event: UsageResetEvent) -> CGRect? {
         let index = model.resetAlertIndex(for: event) ?? 0
-        let cardAcross = model.edge.isVertical ? NotchLayout.cardWidth : UsageResetCard.cardHeight
-        let cardAlong = model.edge.isVertical ? UsageResetCard.cardHeight : NotchLayout.cardWidth
+        let cardAcross = model.edge.stackIsVertical ? NotchLayout.cardWidth : UsageResetCard.cardHeight
+        let cardAlong = model.edge.stackIsVertical ? UsageResetCard.cardHeight : NotchLayout.cardWidth
         let centre = model.tooltipAlong(index: index, length: cardAlong)
         return placement.rect(
             along: centre - cardAlong / 2,
@@ -1289,8 +1316,8 @@ final class NotchWindowController {
     private var updateCardRect: CGRect? {
         guard model.isExpanded, model.updatePrompt != nil else { return nil }
         let size = UpdateCard.size(for: model.edge.tooltipDirection)
-        let across = model.edge.isVertical ? size.width : size.height
-        let along = model.edge.isVertical ? size.height : size.width
+        let across = model.edge.stackIsVertical ? size.width : size.height
+        let along = model.edge.stackIsVertical ? size.height : size.width
         let centre = model.cardAlong(centredOn: model.notchMiddleAlong, length: along)
         return placement.rect(
             along: centre - along / 2,
