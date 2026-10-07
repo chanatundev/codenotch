@@ -1524,7 +1524,7 @@ struct SettingsView: View {
     /// this, sees four blank rings and concludes it is broken — and the
     /// distinction that catches them out is Claude *Code*, not the Claude app.
     static var setupCopy: String {
-        L10n.t("Codenotch reads usage from tools already signed in on this Mac. Set up Claude Code (the terminal tool, not the Claude app), Cursor (the editor or cursor-agent), Codex, Antigravity, GLM, Grok, OpenCode, Command Code, GitHub Copilot, Kimi Code, Kiro, Amp, Apify, Kilo or Gemini CLI. Enter a Groq API key in Settings, or sign in to Perplexity in Codenotch.")
+        L10n.t("Codenotch reads usage from tools already signed in on this Mac. Set up Claude Code (the terminal tool, not the Claude app), Cursor (the editor or cursor-agent), Codex, Antigravity, GLM, Grok, OpenCode, Command Code, GitHub Copilot, Kimi Code, Kiro, Amp, Apify, Kilo or Gemini CLI. Enter Groq or Mistral API keys in Settings, or sign in to Perplexity in Codenotch.")
     }
 
     /// Said before it happens rather than after. A system dialogue asking to
@@ -2128,6 +2128,9 @@ private struct AccountRow: View {
             if provider.id == "groq" {
                 groqKeyEntry
             }
+            if provider.id == "mistral" {
+                mistralKeyEntry
+            }
         }
     }
 
@@ -2253,6 +2256,55 @@ private struct AccountRow: View {
         .onChange(of: groqKey) { _ in
             groqKeySaved = false
             groqKeySaveFailed = false
+        }
+    }
+
+    /// Mistral and Codestral share one API key and model catalog.
+    @State private var mistralKey = ""
+    @State private var mistralKeySaved = false
+    @State private var mistralKeySaveFailed = false
+
+    private var mistralKeyEntry: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(L10n.t("Mistral API key"))
+                .foregroundStyle(.secondary)
+            HStack(spacing: 8) {
+                SecureField(L10n.t("Paste your key"), text: $mistralKey)
+                    .textContentType(.password)
+                    .textFieldStyle(.roundedBorder)
+                    .labelsHidden()
+                    .frame(maxWidth: 260)
+                Button(L10n.t("Save")) {
+                    guard MistralCredentials.store(mistralKey) else {
+                        mistralKeySaveFailed = true
+                        return
+                    }
+                    mistralKey = ""
+                    mistralKeySaved = true
+                    mistralKeySaveFailed = false
+                    if !preferences.isConnected(provider.id) {
+                        preferences.setConnected(true, for: provider.id)
+                        didConnect()
+                    }
+                    _ = signIn(provider.id)
+                }
+                .disabled(mistralKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                if mistralKeySaved {
+                    Text(L10n.t("Saved")).foregroundStyle(.green)
+                }
+            }
+            if mistralKeySaveFailed {
+                Text(L10n.t("Could not save the key to your login keychain."))
+                    .foregroundStyle(.orange)
+            }
+            Text(L10n.t("Get a key from Mistral Console › API Keys. Stored in your login keychain; MISTRAL_API_KEY or CODESTRAL_API_KEY in the environment takes precedence."))
+                .foregroundStyle(.tertiary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.top, 2)
+        .onChange(of: mistralKey) { _ in
+            mistralKeySaved = false
+            mistralKeySaveFailed = false
         }
     }
 

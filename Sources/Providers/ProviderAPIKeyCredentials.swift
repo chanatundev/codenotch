@@ -66,3 +66,25 @@ enum GroqCredentials {
     @discardableResult
     static func delete() -> Bool { ProviderAPIKeyStore.delete(service: service) }
 }
+
+enum MistralCredentials {
+    static let service = "mistral-api-key"
+    static let environmentNames = ["MISTRAL_API_KEY", "CODESTRAL_API_KEY"]
+
+    static func load() -> String? {
+        ProviderAPIKeyStore.load(service: service, environmentNames: environmentNames)
+    }
+
+    static var isPresent: Bool {
+        ProviderAPIKeyStore.isPresent(service: service, environmentNames: environmentNames)
+    }
+
+    static var isStored: Bool { ProviderAPIKeyStore.isStored(service: service) }
+
+    static func store(_ key: String) -> Bool {
+        ProviderAPIKeyStore.store(key, service: service)
+    }
+
+    @discardableResult
+    static func delete() -> Bool { ProviderAPIKeyStore.delete(service: service) }
+}
