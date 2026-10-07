@@ -48,8 +48,7 @@ actor GroqProvider: UsageProvider {
             throw UsageProviderError.badResponse(status: 0)
         }
         switch http.statusCode {
-        case 401: throw UsageProviderError.needsAuth
-        case 403: throw UsageProviderError.accessDenied
+        case 401, 403: throw UsageProviderError.needsAuth
         case 429:
             throw UsageProviderError.rateLimited(
                 retryAfter: http.value(forHTTPHeaderField: "Retry-After").flatMap(Double.init) ?? 60
