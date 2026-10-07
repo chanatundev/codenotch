@@ -22,6 +22,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var resetWatcher: UsageResetWatcher?
     private var limitWatcher: UsageLimitWatcher?
     private var statusItem: StatusItemController?
+    private var globalHotkeyManager: GlobalHotkeyManager?
     /// Keeps the Claude keychain token from ageing out on a Mac where the CLI
     /// is never run by hand. See `ClaudeTokenRefresher`.
     private var tokenRefresher: ClaudeTokenRefresher?
@@ -1031,6 +1032,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         fleet.apply(deepSeekPricingEnabled: preferences.deepSeekPricingEnabled)
         fleet.apply(deepSeekPricingSchedule: preferences.deepSeekPricingSchedule)
         fleet.show()
+
+        let hotkeys = GlobalHotkeyManager()
+        self.globalHotkeyManager = hotkeys
+        hotkeys.start { [weak fleet] in fleet?.peek(for: 4, focusing: nil) }
+        hotkeys.setEnabled(preferences.globalHotkeyEnabled)
+        preferences.$globalHotkeyEnabled
+            .dropFirst()
+            .receive(on: RunLoop.main)
+            .sink { [weak hotkeys] in hotkeys?.setEnabled($0) }
+            .store(in: &cancellables)
     }
 
     /// Open the notch, and make a noise, when something has just finished.
@@ -1264,6 +1275,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         store?.stop()
         activityCoordinator?.stop()
         notchFleet?.stop()
+        globalHotkeyManager?.stop()
         // A language server this app started, if any. Left running it would
         // outlive the reason it exists and keep answering on loopback to
         // nothing.

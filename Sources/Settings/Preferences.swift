@@ -502,6 +502,11 @@ final class Preferences: ObservableObject {
         }
     }
 
+    /// Whether Control-Option-Space briefly opens the notch from any app.
+    @Published var globalHotkeyEnabled: Bool {
+        didSet { defaults.set(globalHotkeyEnabled, forKey: Keys.globalHotkeyEnabled) }
+    }
+
     /// Set when the login-item request was refused, so the UI can say so rather
     /// than quietly flipping the switch back.
     @Published private(set) var launchAtLoginProblem: String?
@@ -531,6 +536,7 @@ final class Preferences: ObservableObject {
         static let showsLimitsInMenuBar = "showsLimitsInMenuBar"
         static let showsWeeklyLimitInMenuBar = "showsWeeklyLimitInMenuBar"
         static let menuBarProviders = "menuBarProviders"
+        static let globalHotkeyEnabled = "globalHotkeyEnabled"
         static let edge = "notchEdge"
         // A new key, so there is nothing under the old app name to migrate.
         static let size = "notchSize"
@@ -855,6 +861,7 @@ final class Preferences: ObservableObject {
         self.resetTimeFormat = defaults.string(forKey: Keys.resetTimeFormat)
             .flatMap(ResetTimeFormat.init(rawValue:)) ?? .automatic
         self.showUsagePace = defaults.bool(forKey: Self.showUsagePaceKey)
+        self.globalHotkeyEnabled = defaults.object(forKey: Keys.globalHotkeyEnabled) as? Bool ?? true
         // Off by default: see the property. A request spent on every look is a
         // choice, and on a rate-limited provider it can cost freshness rather
         // than buy it.

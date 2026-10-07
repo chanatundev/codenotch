@@ -1418,6 +1418,14 @@ struct SettingsView: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
             }
+
+            Section(L10n.t("Keyboard")) {
+                Toggle(L10n.t("Global shortcut (⌃⌥Space)"), isOn: $preferences.globalHotkeyEnabled)
+                Text(L10n.t("Press Control-Option-Space from any app to open the notch briefly."))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
         .formStyle(.grouped)
     }
