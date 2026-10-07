@@ -188,6 +188,14 @@ struct NotchRootView: View {
                             y: model.edge.outward.y * Design.px(24)
                         )))
                 }
+
+                if model.showConfetti {
+                    ConfettiView { model.showConfetti = false }
+                        .frame(width: 300, height: 220)
+                        .position(place.point(along: model.notchMiddleAlong,
+                                              across: model.contentDepth / 2))
+                        .zIndex(10)
+                }
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
         }

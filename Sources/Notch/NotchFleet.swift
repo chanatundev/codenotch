@@ -351,6 +351,13 @@ final class NotchFleet {
         return shown
     }
 
+    /// Plays the same reset celebration on every display.
+    func celebrateReset() {
+        for controller in controllers.values {
+            controller.model.triggerCelebration()
+        }
+    }
+
     func setRefreshing(_ ids: Set<String>) {
         self.refreshing = ids
         for controller in controllers.values {

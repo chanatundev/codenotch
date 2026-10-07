@@ -1298,6 +1298,12 @@ struct SettingsView: View {
             Section(L10n.t("When a limit resets")) {
                 Toggle(L10n.t("Show notification from notch"), isOn: $preferences.announceUsageReset)
 
+                Toggle(L10n.t("Celebrate quota resets with confetti"), isOn: $preferences.confettiEnabled)
+                Text(L10n.t("Show a brief burst around the notch when an allowance resets."))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+
                 Toggle(L10n.t("Play a sound"), isOn: $preferences.usageResetSound)
 
                 SoundRow(label: L10n.t("Reset sound"), name: $preferences.usageResetSoundName,

@@ -82,6 +82,13 @@ final class NotchViewModel: ObservableObject {
     /// Active usage reset notification event to present beside the notch.
     @Published var activeResetAlert: UsageResetEvent?
 
+    /// Whether a quota reset celebration is currently playing.
+    @Published var showConfetti = false
+
+    func triggerCelebration() {
+        showConfetti = true
+    }
+
     func resetAlertIndex(for event: UsageResetEvent) -> Int? {
         snapshots.firstIndex { $0.id == event.providerID }
     }

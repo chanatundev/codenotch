@@ -1145,6 +1145,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard let preferences, let fleet = notchFleet else { return }
         Log.usage.info("usage reset for \(event.providerName, privacy: .public) (\(event.windowLabel, privacy: .public))")
 
+        if preferences.confettiEnabled { fleet.celebrateReset() }
+
         if preferences.usageResetSound {
             SessionChime.play(preferences.usageResetSoundName)
         }

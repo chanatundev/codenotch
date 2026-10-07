@@ -436,6 +436,11 @@ final class Preferences: ObservableObject {
         didSet { defaults.set(usageResetSoundName, forKey: Keys.usageResetSoundName) }
     }
 
+    /// Whether a quota reset also plays a brief confetti animation.
+    @Published var confettiEnabled: Bool {
+        didSet { defaults.set(confettiEnabled, forKey: Keys.confettiEnabled) }
+    }
+
     /// Show a notification modal from the notch when a provider's session limit is reached.
     @Published var announceSessionLimitReached: Bool {
         didSet { defaults.set(announceSessionLimitReached, forKey: Keys.announceSessionLimitReached) }
@@ -569,6 +574,7 @@ final class Preferences: ObservableObject {
         static let announceUsageReset = "announceUsageReset"
         static let usageResetSound = "usageResetSound"
         static let usageResetSoundName = "usageResetSoundName"
+        static let confettiEnabled = "confettiEnabled"
         static let announceSessionLimitReached = "announceSessionLimitReached"
         static let announceWeeklyLimitReached = "announceWeeklyLimitReached"
         static let limitReachedSound = "limitReachedSound"
@@ -935,6 +941,7 @@ final class Preferences: ObservableObject {
         self.usageResetSound = defaults.object(forKey: Keys.usageResetSound) as? Bool ?? true
         self.usageResetSoundName = defaults.string(forKey: Keys.usageResetSoundName)
             ?? SessionChime.defaultFinished
+        self.confettiEnabled = defaults.object(forKey: Keys.confettiEnabled) as? Bool ?? true
         self.announceSessionLimitReached = defaults.object(forKey: Keys.announceSessionLimitReached) as? Bool ?? true
         self.announceWeeklyLimitReached = defaults.object(forKey: Keys.announceWeeklyLimitReached) as? Bool ?? true
         self.limitReachedSound = defaults.object(forKey: Keys.limitReachedSound) as? Bool ?? true
