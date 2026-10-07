@@ -23,6 +23,7 @@ enum ProviderGlyph: String, Codable, Equatable {
     case gemma
     case meta
     case deepseek
+    case groq
     case mistral
     case grok
     case opencode
@@ -89,7 +90,7 @@ enum ProviderGlyph: String, Codable, Equatable {
         // with `rsvg-convert -w 512`. Claude's outline fills 0.997 at 0.97, so
         // the same scale brings this ink to the same extent.
         case .qianwenAI, .qoder: return 0.97
-        case .devin, .qwen, .gemma, .meta, .deepseek, .mistral: return 1.0
+        case .devin, .qwen, .gemma, .meta, .deepseek, .groq, .mistral: return 1.0
         }
     }
 
@@ -104,7 +105,7 @@ enum ProviderGlyph: String, Codable, Equatable {
         // Fallbacks only: glyph-glm, glyph-opencode, glyph-commandcode and
         // glyph-kimi in the asset catalogue are drawn instead.
         case .glm:    return GlyphOutline.glm
-        case .devin, .qwen, .gemma, .meta, .deepseek, .mistral, .lmstudio,
+        case .devin, .qwen, .gemma, .meta, .deepseek, .groq, .mistral, .lmstudio,
              .qianwenAI, .qoder, .amp, .apify, .llamaCpp: return []
         case .grok:   return GlyphOutline.grok
         case .opencode: return GlyphOutline.opencode

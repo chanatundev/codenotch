@@ -1524,7 +1524,7 @@ struct SettingsView: View {
     /// this, sees four blank rings and concludes it is broken — and the
     /// distinction that catches them out is Claude *Code*, not the Claude app.
     static var setupCopy: String {
-        L10n.t("Codenotch reads usage from tools already signed in on this Mac — it never asks for your password. Install and sign in to any of Claude Code (the terminal tool, not the Claude app), Cursor (the editor or cursor-agent), Codex, Antigravity, GLM, Grok, OpenCode, Command Code, GitHub Copilot, Kimi Code, Kiro, Amp, Apify, the Kilo CLI or a Gemini API key (via Gemini CLI, OpenCode or Hermes), and its ring appears in the notch.")
+        L10n.t("Codenotch reads usage from tools already signed in on this Mac. Set up Claude Code (the terminal tool, not the Claude app), Cursor (the editor or cursor-agent), Codex, Antigravity, GLM, Grok, OpenCode, Command Code, GitHub Copilot, Kimi Code, Kiro, Amp, Apify, Kilo or Gemini CLI. Enter a Groq API key in Settings, or sign in to Perplexity in Codenotch.")
     }
 
     /// Said before it happens rather than after. A system dialogue asking to
@@ -2125,6 +2125,9 @@ private struct AccountRow: View {
             if provider.id == "apify" {
                 apifyTokenEntry
             }
+            if provider.id == "groq" {
+                groqKeyEntry
+            }
         }
     }
 
@@ -2201,6 +2204,56 @@ private struct AccountRow: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(.top, 2)
+    }
+
+    /// The Groq key is Codenotch's own credential, kept in the login keychain.
+    /// An exported GROQ_API_KEY takes precedence and needs no entry here.
+    @State private var groqKey = ""
+    @State private var groqKeySaved = false
+    @State private var groqKeySaveFailed = false
+
+    private var groqKeyEntry: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(L10n.t("Groq API key"))
+                .foregroundStyle(.secondary)
+            HStack(spacing: 8) {
+                SecureField(L10n.t("Paste your key"), text: $groqKey)
+                    .textContentType(.password)
+                    .textFieldStyle(.roundedBorder)
+                    .labelsHidden()
+                    .frame(maxWidth: 260)
+                Button(L10n.t("Save")) {
+                    guard GroqCredentials.store(groqKey) else {
+                        groqKeySaveFailed = true
+                        return
+                    }
+                    groqKey = ""
+                    groqKeySaved = true
+                    groqKeySaveFailed = false
+                    if !preferences.isConnected(provider.id) {
+                        preferences.setConnected(true, for: provider.id)
+                        didConnect()
+                    }
+                    _ = signIn(provider.id)
+                }
+                .disabled(groqKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                if groqKeySaved {
+                    Text(L10n.t("Saved")).foregroundStyle(.green)
+                }
+            }
+            if groqKeySaveFailed {
+                Text(L10n.t("Could not save the key to your login keychain."))
+                    .foregroundStyle(.orange)
+            }
+            Text(L10n.t("Get a key from Groq Console › API Keys. Stored in your login keychain; GROQ_API_KEY in the environment takes precedence."))
+                .foregroundStyle(.tertiary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.top, 2)
+        .onChange(of: groqKey) { _ in
+            groqKeySaved = false
+            groqKeySaveFailed = false
+        }
     }
 
     /// Region and Coding Plan key for MiniMax.
