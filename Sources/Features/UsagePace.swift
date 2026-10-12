@@ -38,38 +38,35 @@ enum UsagePaceBand: Equatable {
 }
 
 struct UsagePaceIndicator: Equatable {
-    let snapshotID: String
     let pace: UsagePace
 
     var band: UsagePaceBand { UsagePaceBand.band(for: pace) }
 }
 
-/// One indicator for each horizon, selected independently from the provider
-/// cells that have a timed reading for that window.
+/// Pace indicators for every provider cell with a timed reading for a window.
 struct UsagePaceIndicators: Equatable {
-    let fiveHour: UsagePaceIndicator?
-    let weekly: UsagePaceIndicator?
+    let fiveHourBySnapshotID: [String: UsagePaceIndicator]
+    let weeklyBySnapshotID: [String: UsagePaceIndicator]
 
     static func make(from snapshots: [ProviderSnapshot], now: Date) -> UsagePaceIndicators {
         UsagePaceIndicators(
-            fiveHour: mostOffPace(in: snapshots, now: now) { $0.fiveHourWindow },
-            weekly: mostOffPace(in: snapshots, now: now) { $0.weeklyLimitWindow }
+            fiveHourBySnapshotID: indicators(in: snapshots, now: now) { $0.fiveHourWindow },
+            weeklyBySnapshotID: indicators(in: snapshots, now: now) { $0.weeklyLimitWindow }
         )
     }
 
-    private static func mostOffPace(
+    private static func indicators(
         in snapshots: [ProviderSnapshot],
         now: Date,
         window: (ProviderSnapshot) -> LimitWindow?
-    ) -> UsagePaceIndicator? {
-        snapshots.compactMap { snapshot -> UsagePaceIndicator? in
+    ) -> [String: UsagePaceIndicator] {
+        var result: [String: UsagePaceIndicator] = [:]
+        for snapshot in snapshots {
             guard snapshot.kind == .usage,
-                  let pace = window(snapshot)?.usagePace(now: now) else { return nil }
-            return UsagePaceIndicator(snapshotID: snapshot.id, pace: pace)
+                  let pace = window(snapshot)?.usagePace(now: now) else { continue }
+            result[snapshot.id] = UsagePaceIndicator(pace: pace)
         }
-        .max {
-            abs($0.pace.percentagePoints) < abs($1.pace.percentagePoints)
-        }
+        return result
     }
 }
 
