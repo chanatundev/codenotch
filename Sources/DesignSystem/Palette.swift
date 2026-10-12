@@ -40,8 +40,8 @@ enum Palette {
 
     /// Pace glows use bright system-like colours against the black notch so
     /// each half of a provider mark stays legible at ring size.
-    static let paceDeepAhead      = Color(hex: 0xFF453A)
-    static let paceSlightlyAhead  = Color(hex: 0xFF9F0A)
+    static let paceDeepAhead      = Color(hex: 0xFF1744)
+    static let paceSlightlyAhead  = Color(hex: 0xFFB000)
     static let paceSlightlyBehind = Color(hex: 0x0A84FF)
     static let paceDeepBehind     = Color(hex: 0x30D158)
 
