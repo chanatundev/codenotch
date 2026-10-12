@@ -32,6 +32,8 @@ struct ProviderRing: View {
     /// Where the user asked for it, if at all.
     var weeklyRing: WeeklyRing = .off
     var bandOverride: UsageBand? = nil
+    var fiveHourPaceBand: UsagePaceBand? = nil
+    var weeklyPaceBand: UsagePaceBand? = nil
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.codenotchReduceTransparency) private var reduceTransparency
@@ -175,7 +177,10 @@ struct ProviderRing: View {
                         .animation(NotchMotion.reading, value: weeklyBand)
                 }
 
-                ProviderGlyphView(glyph: glyph, customIconFilename: customIconFilename)
+                PaceGlyphView(glyph: glyph,
+                              customIconFilename: customIconFilename,
+                              fiveHourBand: fiveHourPaceBand,
+                              weeklyBand: weeklyPaceBand)
                     .foregroundStyle(Palette.textPrimary)
                     // A spent limit dims its glyph so the ring reads as "waiting".
                     // Under reduce-transparency, boost opacity so it stays legible without low alpha.
@@ -277,6 +282,83 @@ private struct ActivityArc: View {
     }
 }
 
+/// A provider mark with one coloured halo for each pace window. Each halo is
+/// drawn from the mark's silhouette and clipped to its own half, so custom
+/// provider artwork works the same way as the built-in glyphs.
+private struct PaceGlyphView: View {
+    private enum Side { case leading, trailing }
+
+    let glyph: ProviderGlyph
+    let customIconFilename: String?
+    let fiveHourBand: UsagePaceBand?
+    let weeklyBand: UsagePaceBand?
+    var size: CGFloat = NotchLayout.glyphSize
+
+    @Environment(\.codenotchReduceTransparency) private var reduceTransparency
+
+    private var glowExtent: CGFloat { reduceTransparency ? Design.px(3) : Design.px(8) }
+    private var glowOpacity: Double { reduceTransparency ? 0.65 : 0.82 }
+
+    var body: some View {
+        ZStack {
+            if let fiveHourBand {
+                glow(for: fiveHourBand, side: .leading)
+            }
+            if let weeklyBand {
+                glow(for: weeklyBand, side: .trailing)
+            }
+            ProviderGlyphView(glyph: glyph, customIconFilename: customIconFilename, size: size)
+                .foregroundStyle(Palette.textPrimary)
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
+    }
+
+    private func glow(for band: UsagePaceBand, side: Side) -> some View {
+        let color = color(for: band)
+        return ProviderGlyphView(glyph: glyph, customIconFilename: customIconFilename, size: size)
+            .foregroundStyle(Palette.textPrimary)
+            .shadow(color: color.opacity(glowOpacity), radius: glowExtent * 0.65)
+            .shadow(color: color.opacity(glowOpacity * 0.42), radius: glowExtent)
+            .frame(width: size + 2 * glowExtent, height: size + 2 * glowExtent)
+            .mask {
+                halfMask(for: side)
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+
+    private func halfMask(for side: Side) -> LinearGradient {
+        let stops: [Gradient.Stop]
+        switch side {
+        case .leading:
+            stops = [
+                .init(color: .white, location: 0),
+                .init(color: .white, location: 0.45),
+                .init(color: .clear, location: 0.55),
+                .init(color: .clear, location: 1)
+            ]
+        case .trailing:
+            stops = [
+                .init(color: .clear, location: 0),
+                .init(color: .clear, location: 0.45),
+                .init(color: .white, location: 0.55),
+                .init(color: .white, location: 1)
+            ]
+        }
+        return LinearGradient(stops: stops, startPoint: .leading, endPoint: .trailing)
+    }
+
+    private func color(for band: UsagePaceBand) -> Color {
+        switch band {
+        case .deeplyAhead:      Palette.paceDeepAhead
+        case .slightlyAhead:    Palette.paceSlightlyAhead
+        case .slightlyBehind:   Palette.paceSlightlyBehind
+        case .deeplyBehind:     Palette.paceDeepBehind
+        }
+    }
+}
+
 struct ProviderCell: View {
     let snapshot: ProviderSnapshot
     var activity: ActivitySummary?
@@ -289,6 +371,8 @@ struct ProviderCell: View {
     /// Off where the strip is too shallow for a reading below the ring. The
     /// reading remains available in the hover card.
     var showsReading: Bool = true
+    var fiveHourPace: UsagePaceIndicator? = nil
+    var weeklyPace: UsagePaceIndicator? = nil
 
     private var reading: ProviderReading {
         ProviderReading(snapshot: snapshot, weeklyRing: weeklyRing,
@@ -311,7 +395,9 @@ struct ProviderCell: View {
                 localContextFraction: snapshot.localContextFraction,
                 weeklyFraction: snapshot.hasReading ? snapshot.weeklyFraction : nil,
                 weeklyRing: weeklyRing,
-                bandOverride: snapshot.bandOverride
+                bandOverride: snapshot.bandOverride,
+                fiveHourPaceBand: fiveHourPace?.band,
+                weeklyPaceBand: weeklyPace?.band
             )
             if showsReading { reading }
         }
@@ -322,9 +408,14 @@ struct ProviderCell: View {
 
     /// Everything the cell says, as one sentence for VoiceOver and the tests.
     var accessibilityText: String {
-        snapshot.localModel.map {
+        let base = snapshot.localModel.map {
             "\($0.brand.map { "\($0.displayName), " } ?? "")\($0.name), \(snapshot.displayName) local, \(snapshot.showsLocalPerformance ? (snapshot.localPerformance.map { "Last generation speed \($0.speedText), \($0.band.label)" } ?? "Speed not measured") : "Loaded"), \($0.detail)\(localActivityText)\(localLedgerText)"
         } ?? "\(snapshot.displayName), \(readingText)"
+        let paceLabels = [
+            fiveHourPace.map { L10n.t("5-hour pace, \($0.pace.summary)") },
+            weeklyPace.map { L10n.t("Weekly pace, \($0.pace.summary)") }
+        ].compactMap { $0 }
+        return paceLabels.isEmpty ? base : "\(base), \(paceLabels.joined(separator: ", "))"
     }
 
     /// What the model is doing, the way the tooltip's header says it.

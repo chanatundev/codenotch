@@ -6,6 +6,12 @@ struct NotchRootView: View {
     @Environment(\.codenotchReduceTransparency) private var reduceTransparency
     @Environment(\.codenotchHeadlessGlass) private var headlessGlass
     @Environment(\.colorScheme) private var colorScheme
+    @AppStorage(Preferences.showUsagePaceKey) private var showUsagePace = false
+
+    private var paceIndicators: UsagePaceIndicators? {
+        guard showUsagePace else { return nil }
+        return UsagePaceIndicators.make(from: model.snapshots, now: model.now)
+    }
 
     var body: some View {
         // Measured rather than assumed: the panel's real size is whatever
@@ -455,6 +461,7 @@ struct NotchRootView: View {
 
     @ViewBuilder
     private var cells: some View {
+        let indicators = paceIndicators
         let stack = ForEach(Array(model.snapshots.enumerated()), id: \.element.id) { index, snapshot in
             ProviderCell(
                 snapshot: snapshot,
@@ -462,7 +469,11 @@ struct NotchRootView: View {
                 isRefreshing: model.isRefreshing(snapshot),
                 weeklyRing: model.weeklyRing,
                 showsWeeklyReading: model.weeklyReading,
-                showsReading: model.showsCellReading
+                showsReading: model.showsCellReading,
+                fiveHourPace: indicators?.fiveHour?.snapshotID == snapshot.id
+                    ? indicators?.fiveHour : nil,
+                weeklyPace: indicators?.weekly?.snapshotID == snapshot.id
+                    ? indicators?.weekly : nil
             )
                 // Pinned to what the cell claims along the stack, or the drawn
                 // rings stop lining up with the centres `ringCenter` hands to

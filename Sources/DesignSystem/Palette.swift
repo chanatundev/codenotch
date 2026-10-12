@@ -38,6 +38,13 @@ enum Palette {
     static let watch         = Color(dark: NSColor(hex: watchPair.dark), light: NSColor(hex: watchPair.light))
     static let critical      = Color(dark: NSColor(hex: criticalPair.dark), light: NSColor(hex: criticalPair.light))
 
+    /// Pace glows use bright system-like colours against the black notch so
+    /// each half of a provider mark stays legible at ring size.
+    static let paceDeepAhead      = Color(hex: 0xFF453A)
+    static let paceSlightlyAhead  = Color(hex: 0xFF9F0A)
+    static let paceSlightlyBehind = Color(hex: 0x0A84FF)
+    static let paceDeepBehind     = Color(hex: 0x30D158)
+
     /// A continuous point between two palette anchors, each resolved for the current
     /// appearance first and interpolated in sRGB channels second — resolving after
     /// interpolating would blend whichever appearance was current when the ramp was

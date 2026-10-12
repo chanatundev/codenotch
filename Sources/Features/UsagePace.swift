@@ -1,6 +1,6 @@
 import Foundation
 
-struct UsagePace {
+struct UsagePace: Equatable {
     /// Used quota minus elapsed time, expressed in percentage points.
     let percentagePoints: Double
 
@@ -16,6 +16,60 @@ struct UsagePace {
         return isDeficit
             ? L10n.t("\(value)% deficit")
             : L10n.t("\(value)% reserved")
+    }
+}
+
+/// The colour band for the notch's split pace glow. A positive delta means
+/// quota is being spent faster than time is passing; a negative one means it
+/// is being held in reserve.
+enum UsagePaceBand: Equatable {
+    case deeplyAhead
+    case slightlyAhead
+    case slightlyBehind
+    case deeplyBehind
+
+    static func band(for pace: UsagePace) -> UsagePaceBand {
+        let delta = pace.percentagePoints
+        if delta > 15 { return .deeplyAhead }
+        if delta > 0 { return .slightlyAhead }
+        if delta >= -15 { return .slightlyBehind }
+        return .deeplyBehind
+    }
+}
+
+struct UsagePaceIndicator: Equatable {
+    let snapshotID: String
+    let pace: UsagePace
+
+    var band: UsagePaceBand { UsagePaceBand.band(for: pace) }
+}
+
+/// One indicator for each horizon, selected independently from the provider
+/// cells that have a timed reading for that window.
+struct UsagePaceIndicators: Equatable {
+    let fiveHour: UsagePaceIndicator?
+    let weekly: UsagePaceIndicator?
+
+    static func make(from snapshots: [ProviderSnapshot], now: Date) -> UsagePaceIndicators {
+        UsagePaceIndicators(
+            fiveHour: mostOffPace(in: snapshots, now: now) { $0.fiveHourWindow },
+            weekly: mostOffPace(in: snapshots, now: now) { $0.weeklyLimitWindow }
+        )
+    }
+
+    private static func mostOffPace(
+        in snapshots: [ProviderSnapshot],
+        now: Date,
+        window: (ProviderSnapshot) -> LimitWindow?
+    ) -> UsagePaceIndicator? {
+        snapshots.compactMap { snapshot -> UsagePaceIndicator? in
+            guard snapshot.kind == .usage,
+                  let pace = window(snapshot)?.usagePace(now: now) else { return nil }
+            return UsagePaceIndicator(snapshotID: snapshot.id, pace: pace)
+        }
+        .max {
+            abs($0.pace.percentagePoints) < abs($1.pace.percentagePoints)
+        }
     }
 }
 
