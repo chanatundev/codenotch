@@ -296,8 +296,8 @@ private struct PaceGlyphView: View {
 
     @Environment(\.codenotchReduceTransparency) private var reduceTransparency
 
-    private var glowExtent: CGFloat { reduceTransparency ? Design.px(3) : Design.px(8) }
-    private var glowOpacity: Double { reduceTransparency ? 0.65 : 0.82 }
+    private var glowExtent: CGFloat { reduceTransparency ? Design.px(8) : Design.px(16) }
+    private var glowOpacity: Double { reduceTransparency ? 0.9 : 0.96 }
 
     var body: some View {
         ZStack {
@@ -319,7 +319,7 @@ private struct PaceGlyphView: View {
         return ProviderGlyphView(glyph: glyph, customIconFilename: customIconFilename, size: size)
             .foregroundStyle(Palette.textPrimary)
             .shadow(color: color.opacity(glowOpacity), radius: glowExtent * 0.65)
-            .shadow(color: color.opacity(glowOpacity * 0.42), radius: glowExtent)
+            .shadow(color: color.opacity(glowOpacity * 0.5), radius: glowExtent)
             .frame(width: size + 2 * glowExtent, height: size + 2 * glowExtent)
             .mask {
                 halfMask(for: side)
