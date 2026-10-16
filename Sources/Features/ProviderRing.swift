@@ -32,8 +32,8 @@ struct ProviderRing: View {
     /// Where the user asked for it, if at all.
     var weeklyRing: WeeklyRing = .off
     var bandOverride: UsageBand? = nil
-    var fiveHourPaceBand: UsagePaceBand? = nil
-    var weeklyPaceBand: UsagePaceBand? = nil
+    var primaryPaceBand: UsagePaceBand? = nil
+    var weeklyRingPaceBand: UsagePaceBand? = nil
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.codenotchReduceTransparency) private var reduceTransparency
@@ -61,11 +61,19 @@ struct ProviderRing: View {
         isStale ? Palette.textSecondary : band.color(accent: accentColor)
     }
 
-    /// The ring's actual stroke colour: a continuous ramp when that style is chosen, falling
-    /// back to the discrete `band.color(accent:)` in hard-step mode and everywhere `band` itself
-    /// special-cases — blocked (no fraction is meaningful once a limit is spent) and an explicit
-    /// override from the caller (a deliberate discrete choice, not a reading to interpolate).
+    private func paceColor(for band: UsagePaceBand) -> Color {
+        switch band {
+        case .deeplyAhead:      Palette.paceDeepAhead
+        case .slightlyAhead:    Palette.paceSlightlyAhead
+        case .slightlyBehind:   Palette.paceSlightlyBehind
+        case .deeplyBehind:     Palette.paceDeepBehind
+        }
+    }
+
+    /// Pace colour takes priority when Show usage pace supplies a pace for the
+    /// headline window. Otherwise keep the user's existing ramp or step style.
     private var primaryRingColor: Color {
+        if let primaryPaceBand { return paceColor(for: primaryPaceBand) }
         guard !isBlocked, bandOverride == nil, colorTransitionStyle == .ramp else {
             return band.color(accent: accentColor)
         }
@@ -76,8 +84,10 @@ struct ProviderRing: View {
         isBlocked ? .exhausted : UsageBand.band(for: weeklyFraction ?? 0, watchLimit: watchLimit, criticalLimit: criticalLimit)
     }
     private var weeklySweep: CGFloat { CGFloat(min(max(weeklyFraction ?? 0, 0), 1)) }
-    /// Same fallback rule as `primaryRingColor`, minus `bandOverride` — the weekly ring has none.
+    /// The secondary weekly ring uses its own pace when available, otherwise
+    /// the same ramp or step style as the primary ring.
     private var weeklyRingColor: Color {
+        if let weeklyRingPaceBand { return paceColor(for: weeklyRingPaceBand) }
         guard !isBlocked, colorTransitionStyle == .ramp else { return weeklyBand.color(accent: accentColor) }
         return UsageBand.rampColor(for: weeklyFraction ?? 0, watchLimit: watchLimit, accent: accentColor)
     }
@@ -177,10 +187,7 @@ struct ProviderRing: View {
                         .animation(NotchMotion.reading, value: weeklyBand)
                 }
 
-                PaceGlyphView(glyph: glyph,
-                              customIconFilename: customIconFilename,
-                              fiveHourBand: fiveHourPaceBand,
-                              weeklyBand: weeklyPaceBand)
+                ProviderGlyphView(glyph: glyph, customIconFilename: customIconFilename)
                     .foregroundStyle(Palette.textPrimary)
                     // A spent limit dims its glyph so the ring reads as "waiting".
                     // Under reduce-transparency, boost opacity so it stays legible without low alpha.
@@ -282,83 +289,6 @@ private struct ActivityArc: View {
     }
 }
 
-/// A provider mark with one coloured halo for each pace window. Each halo is
-/// drawn from the mark's silhouette and clipped to its own half, so custom
-/// provider artwork works the same way as the built-in glyphs.
-private struct PaceGlyphView: View {
-    private enum Side { case leading, trailing }
-
-    let glyph: ProviderGlyph
-    let customIconFilename: String?
-    let fiveHourBand: UsagePaceBand?
-    let weeklyBand: UsagePaceBand?
-    var size: CGFloat = NotchLayout.glyphSize
-
-    @Environment(\.codenotchReduceTransparency) private var reduceTransparency
-
-    private var glowExtent: CGFloat { reduceTransparency ? Design.px(12) : Design.px(20) }
-
-    var body: some View {
-        ZStack {
-            if let fiveHourBand {
-                glow(for: fiveHourBand, side: .leading)
-            }
-            if let weeklyBand {
-                glow(for: weeklyBand, side: .trailing)
-            }
-            ProviderGlyphView(glyph: glyph, customIconFilename: customIconFilename, size: size)
-                .foregroundStyle(Palette.textPrimary)
-        }
-        .frame(width: size, height: size)
-        .accessibilityHidden(true)
-    }
-
-    private func glow(for band: UsagePaceBand, side: Side) -> some View {
-        let color = color(for: band)
-        return ProviderGlyphView(glyph: glyph, customIconFilename: customIconFilename, size: size)
-            .foregroundStyle(Palette.textPrimary)
-            .shadow(color: color.opacity(1), radius: glowExtent * 0.28)
-            .shadow(color: color.opacity(0.92), radius: glowExtent * 0.62)
-            .shadow(color: color.opacity(0.78), radius: glowExtent)
-            .frame(width: size + 2 * glowExtent, height: size + 2 * glowExtent)
-            .mask {
-                halfMask(for: side)
-            }
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-    }
-
-    private func halfMask(for side: Side) -> LinearGradient {
-        let stops: [Gradient.Stop]
-        switch side {
-        case .leading:
-            stops = [
-                .init(color: .white, location: 0),
-                .init(color: .white, location: 0.45),
-                .init(color: .clear, location: 0.55),
-                .init(color: .clear, location: 1)
-            ]
-        case .trailing:
-            stops = [
-                .init(color: .clear, location: 0),
-                .init(color: .clear, location: 0.45),
-                .init(color: .white, location: 0.55),
-                .init(color: .white, location: 1)
-            ]
-        }
-        return LinearGradient(stops: stops, startPoint: .leading, endPoint: .trailing)
-    }
-
-    private func color(for band: UsagePaceBand) -> Color {
-        switch band {
-        case .deeplyAhead:      Palette.paceDeepAhead
-        case .slightlyAhead:    Palette.paceSlightlyAhead
-        case .slightlyBehind:   Palette.paceSlightlyBehind
-        case .deeplyBehind:     Palette.paceDeepBehind
-        }
-    }
-}
-
 struct ProviderCell: View {
     let snapshot: ProviderSnapshot
     var activity: ActivitySummary?
@@ -373,6 +303,8 @@ struct ProviderCell: View {
     var showsReading: Bool = true
     var fiveHourPace: UsagePaceIndicator? = nil
     var weeklyPace: UsagePaceIndicator? = nil
+    var primaryRingPace: UsagePaceIndicator? = nil
+    var weeklyRingPace: UsagePaceIndicator? = nil
 
     private var reading: ProviderReading {
         ProviderReading(snapshot: snapshot, weeklyRing: weeklyRing,
@@ -396,8 +328,8 @@ struct ProviderCell: View {
                 weeklyFraction: snapshot.hasReading ? snapshot.weeklyFraction : nil,
                 weeklyRing: weeklyRing,
                 bandOverride: snapshot.bandOverride,
-                fiveHourPaceBand: fiveHourPace?.band,
-                weeklyPaceBand: weeklyPace?.band
+                primaryPaceBand: primaryRingPace?.band,
+                weeklyRingPaceBand: weeklyRingPace?.band
             )
             if showsReading { reading }
         }

@@ -47,11 +47,15 @@ struct UsagePaceIndicator: Equatable {
 struct UsagePaceIndicators: Equatable {
     let fiveHourBySnapshotID: [String: UsagePaceIndicator]
     let weeklyBySnapshotID: [String: UsagePaceIndicator]
+    let primaryRingBySnapshotID: [String: UsagePaceIndicator]
+    let weeklyRingBySnapshotID: [String: UsagePaceIndicator]
 
     static func make(from snapshots: [ProviderSnapshot], now: Date) -> UsagePaceIndicators {
         UsagePaceIndicators(
             fiveHourBySnapshotID: indicators(in: snapshots, now: now) { $0.fiveHourWindow },
-            weeklyBySnapshotID: indicators(in: snapshots, now: now) { $0.weeklyLimitWindow }
+            weeklyBySnapshotID: indicators(in: snapshots, now: now) { $0.weeklyLimitWindow },
+            primaryRingBySnapshotID: indicators(in: snapshots, now: now) { $0.headline },
+            weeklyRingBySnapshotID: indicators(in: snapshots, now: now) { $0.weeklyWindow }
         )
     }
 

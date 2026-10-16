@@ -471,7 +471,9 @@ struct NotchRootView: View {
                 showsWeeklyReading: model.weeklyReading,
                 showsReading: model.showsCellReading,
                 fiveHourPace: indicators?.fiveHourBySnapshotID[snapshot.id],
-                weeklyPace: indicators?.weeklyBySnapshotID[snapshot.id]
+                weeklyPace: indicators?.weeklyBySnapshotID[snapshot.id],
+                primaryRingPace: indicators?.primaryRingBySnapshotID[snapshot.id],
+                weeklyRingPace: indicators?.weeklyRingBySnapshotID[snapshot.id]
             )
                 // Pinned to what the cell claims along the stack, or the drawn
                 // rings stop lining up with the centres `ringCenter` hands to
