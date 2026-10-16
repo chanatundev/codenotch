@@ -41,7 +41,7 @@ final class CursorGeometry {
     /// keeps working.
     private(set) lazy var notchRect: CGRect = placement.rect(
             along: wings.first?.lead ?? model.slack,
-            across: 0,
+            across: model.activeTopOffset,
             length: model.drawnAlongExtent(in: wings),
             depth: model.notchDepth * model.sizeScale + model.edgeGap
         )
@@ -69,7 +69,7 @@ final class CursorGeometry {
         let side = model.orbHotZone
         let boxes = points.map { point -> CGRect in
             let centre = placement.point(along: cellWing.lead + point.x * model.sizeScale,
-                                         across: point.y * model.sizeScale)
+                                         across: model.activeTopOffset + point.y * model.sizeScale)
             return CGRect(x: centre.x - side / 2, y: centre.y - side / 2,
                           width: side, height: side)
         }
@@ -93,7 +93,7 @@ final class CursorGeometry {
         // be asked in the same space the shape was drawn in.
         model.isOnOrbHandle(
             along: (placement.along(of: local) - cellWing.lead) / model.sizeScale,
-            across: placement.across(of: local) / model.sizeScale,
+            across: (placement.across(of: local) - model.activeTopOffset) / model.sizeScale,
             points: orbHandlePoints
         )
     }
@@ -103,7 +103,7 @@ final class CursorGeometry {
     func isOverGrip(_ local: CGPoint) -> Bool {
         model.isOnGrip(
             along: (placement.along(of: local) - cellWing.lead) / model.sizeScale,
-            across: placement.across(of: local) / model.sizeScale,
+            across: (placement.across(of: local) - model.activeTopOffset) / model.sizeScale,
             point: gripPoint
         )
     }
@@ -152,7 +152,7 @@ final class CursorGeometry {
             along: centre - cardAlong / 2,
             // The card's own extent does not scale, and it begins where the
             // drawn notch ends — past the dock style's gap when it floats.
-            across: model.notchDrawnDepth + model.edgeGap,
+            across: model.activeTopOffset + model.notchDrawnDepth + model.edgeGap,
             length: cardAlong,
             depth: NotchLayout.tailGap + NotchLayout.tailLength + cardAcross
         )
@@ -167,7 +167,7 @@ final class CursorGeometry {
         let centre = model.cardAlong(centredOn: ringAlong(index: index), length: cardAlong)
         return placement.rect(
             along: centre - cardAlong / 2,
-            across: model.notchDrawnDepth + model.edgeGap,
+            across: model.activeTopOffset + model.notchDrawnDepth + model.edgeGap,
             length: cardAlong,
             depth: NotchLayout.tailGap + NotchLayout.tailLength + cardAcross
         )
@@ -182,7 +182,7 @@ final class CursorGeometry {
         let centre = model.cardAlong(centredOn: cellWing.lead + cellWing.length / 2, length: along)
         return placement.rect(
             along: centre - along / 2,
-            across: model.notchDrawnDepth + model.edgeGap,
+            across: model.activeTopOffset + model.notchDrawnDepth + model.edgeGap,
             length: along,
             depth: NotchLayout.tailGap + NotchLayout.tailLength + across
         )
