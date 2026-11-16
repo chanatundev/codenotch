@@ -870,6 +870,14 @@ struct SettingsView: View {
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
 
+                if preferences.showUsagePace {
+                    Toggle(L10n.t("Show behind or ahead of pace"), isOn: $preferences.showBehindAheadPace)
+                    Text(L10n.t("Toggles with the reserved % option to show usage as % behind pace, % ahead of pace, or on pace."))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
                 Toggle(L10n.t("Show Spark and code review"), isOn: $preferences.showCodexExtraLimits)
                     .onChange(of: preferences.showCodexExtraLimits) { _ in
                         for account in providers() where CodexProfile.isCodex(providerID: account.id) {

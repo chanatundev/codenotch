@@ -17,18 +17,70 @@ struct UsagePace: Equatable {
 
     var isBurnUrgent: Bool { burnPoints > 0 }
 
-    var summary: String {
+    enum Evaluation: Equatable {
+        case onPace
+        case ahead(points: Double)
+        case behind(points: Double)
+
+        var isAhead: Bool {
+            if case .ahead = self { return true }
+            return false
+        }
+
+        var isBehind: Bool {
+            if case .behind = self { return true }
+            return false
+        }
+
+        var isOnPace: Bool { self == .onPace }
+    }
+
+    /// Evaluates the pace against the cycle.
+    ///
+    /// If the delta is small enough (magnitude < 0.1, or rounded to zero tenths),
+    /// it is `.onPace`. Otherwise positive percentagePoints is `.ahead` (burning
+    /// faster than time elapsed) and negative is `.behind` (burning slower).
+    func evaluate(threshold: Double = 0.1) -> Evaluation {
         let magnitude = abs(percentagePoints)
         let rounded = (magnitude * 10).rounded() / 10
-        let value = rounded == 0 && magnitude > 0
+        if rounded == 0 || magnitude < threshold {
+            return .onPace
+        }
+        return isDeficit ? .ahead(points: percentagePoints) : .behind(points: -percentagePoints)
+    }
+
+    var formattedMagnitude: String {
+        let magnitude = abs(percentagePoints)
+        let rounded = (magnitude * 10).rounded() / 10
+        return rounded == 0 && magnitude > 0
             ? "<0.1"
             : String(format: "%.1f", locale: Locale(identifier: "en_US_POSIX"), rounded)
                 .replacingOccurrences(of: ".0", with: "")
-        return isDeficit
-            ? L10n.t("\(value)% deficit")
-            : L10n.t("\(value)% reserved")
+    }
+
+    var summary: String {
+        summary(behindAhead: false)
+    }
+
+    func summary(behindAhead: Bool) -> String {
+        if behindAhead {
+            switch evaluate() {
+            case .onPace:
+                return L10n.t("On pace")
+            case .ahead:
+                return L10n.t("\(formattedMagnitude)% ahead of pace")
+            case .behind:
+                return L10n.t("\(formattedMagnitude)% behind pace")
+            }
+        } else {
+            return isDeficit
+                ? L10n.t("\(formattedMagnitude)% deficit")
+                : L10n.t("\(formattedMagnitude)% reserved")
+        }
     }
 }
+
+typealias PaceEvaluation = UsagePace.Evaluation
 
 /// The colour band for the notch's split pace glow. A positive delta means
 /// quota is being spent faster than time is passing; a negative one means it

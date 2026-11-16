@@ -177,6 +177,11 @@ final class TooltipRenderTests: XCTestCase {
         let font = NSFont.systemFont(ofSize: Design.fontSize(capPixels: 18))
         let width = (summary as NSString).size(withAttributes: [.font: font]).width
         XCTAssertLessThanOrEqual(width * 0.85, NotchLayout.cardTextWidth)
+
+        let aheadSummary = "\(window.summary) · \(pace.summary(behindAhead: true))"
+        XCTAssertEqual(aheadSummary, "100% Used · 0% left · 100% ahead of pace")
+        let aheadWidth = (aheadSummary as NSString).size(withAttributes: [.font: font]).width
+        XCTAssertLessThanOrEqual(aheadWidth * 0.85, NotchLayout.cardTextWidth)
     }
 
     /// The forecast has a line of its own, and its longest form — German, the

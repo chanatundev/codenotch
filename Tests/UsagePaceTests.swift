@@ -51,6 +51,53 @@ final class UsagePaceTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(pace()).summary, "0% reserved")
     }
 
+    func testCalculatesBehindAndAheadOfPace() throws {
+        let deficit = try XCTUnwrap(pace(used: 0.98, remaining: 86400))
+        XCTAssertEqual(deficit.summary(behindAhead: true), "12.3% ahead of pace")
+
+        let reserved = try XCTUnwrap(pace(used: 0.27))
+        XCTAssertEqual(reserved.summary(behindAhead: true), "23% behind pace")
+
+        // Small enough percentage evaluates to "On pace"
+        XCTAssertEqual(try XCTUnwrap(pace(used: 0.5004)).summary(behindAhead: true), "On pace")
+        XCTAssertEqual(try XCTUnwrap(pace(used: 0.4996)).summary(behindAhead: true), "On pace")
+        XCTAssertEqual(try XCTUnwrap(pace()).summary(behindAhead: true), "On pace")
+    }
+
+    func testEvaluatesPace() throws {
+        let deficit = try XCTUnwrap(pace(used: 0.98, remaining: 86400))
+        let deficitEval = deficit.evaluate()
+        XCTAssertTrue(deficitEval.isAhead)
+        XCTAssertFalse(deficitEval.isBehind)
+        XCTAssertFalse(deficitEval.isOnPace)
+        if case .ahead(let points) = deficitEval {
+            XCTAssertEqual(points, 12.285714, accuracy: 0.00001)
+        } else {
+            XCTFail("Expected .ahead")
+        }
+
+        let reserved = try XCTUnwrap(pace(used: 0.27))
+        let reservedEval = reserved.evaluate()
+        XCTAssertFalse(reservedEval.isAhead)
+        XCTAssertTrue(reservedEval.isBehind)
+        XCTAssertFalse(reservedEval.isOnPace)
+        if case .behind(let points) = reservedEval {
+            XCTAssertEqual(points, 23, accuracy: 0.00001)
+        } else {
+            XCTFail("Expected .behind")
+        }
+
+        let onPaceExact = try XCTUnwrap(pace())
+        let onPaceEval = onPaceExact.evaluate()
+        XCTAssertTrue(onPaceEval.isOnPace)
+        XCTAssertFalse(onPaceEval.isAhead)
+        XCTAssertFalse(onPaceEval.isBehind)
+        XCTAssertEqual(onPaceEval, .onPace)
+
+        let onPaceSubTenth = try XCTUnwrap(pace(used: 0.5004))
+        XCTAssertEqual(onPaceSubTenth.evaluate(), .onPace)
+    }
+
     func testDurationCodingRemainsBackwardCompatible() throws {
         let original = LimitWindow(id: "w", label: "Weekly", usedFraction: 0.98,
                                    resetsAt: now.addingTimeInterval(86400), duration: 604800)
@@ -110,6 +157,15 @@ final class UsagePacePreferenceTests: XCTestCase {
         XCTAssertFalse(Preferences(defaults: defaults).showUsagePace)
         Preferences(defaults: defaults).showUsagePace = true
         XCTAssertTrue(Preferences(defaults: defaults).showUsagePace)
+    }
+
+    func testBehindAheadPaceDefaultsOffAndSurvivesARelaunch() throws {
+        let name = "UsagePacePreferenceTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        XCTAssertFalse(Preferences(defaults: defaults).showBehindAheadPace)
+        Preferences(defaults: defaults).showBehindAheadPace = true
+        XCTAssertTrue(Preferences(defaults: defaults).showBehindAheadPace)
     }
 }
 

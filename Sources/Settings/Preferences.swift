@@ -7,6 +7,7 @@ import os
 @MainActor
 final class Preferences: ObservableObject {
     static let showUsagePaceKey = "showUsagePace"
+    static let showBehindAheadPaceKey = "showBehindAheadPace"
     /// Beside `showUsagePaceKey` rather than inside `Keys`: the tooltip card
     /// reads it straight from the store, and `Keys` is private.
     static let showsRemainingInNotchKey = "showsRemainingInNotch"
@@ -221,6 +222,10 @@ final class Preferences: ObservableObject {
 
     @Published var showUsagePace: Bool {
         didSet { defaults.set(showUsagePace, forKey: Self.showUsagePaceKey) }
+    }
+
+    @Published var showBehindAheadPace: Bool {
+        didSet { defaults.set(showBehindAheadPace, forKey: Self.showBehindAheadPaceKey) }
     }
 
     /// Whether pointing at a ring, or opening the menu bar's menu, refuses every
@@ -1042,6 +1047,7 @@ final class Preferences: ObservableObject {
         self.resetTimeFormat = defaults.string(forKey: Keys.resetTimeFormat)
             .flatMap(ResetTimeFormat.init(rawValue:)) ?? .automatic
         self.showUsagePace = defaults.bool(forKey: Self.showUsagePaceKey)
+        self.showBehindAheadPace = defaults.bool(forKey: Self.showBehindAheadPaceKey)
         self.globalHotkeyEnabled = defaults.object(forKey: Keys.globalHotkeyEnabled) as? Bool ?? true
         // Off by default: see the property. A request spent on every look is a
         // choice, and on a rate-limited provider it can cost freshness rather

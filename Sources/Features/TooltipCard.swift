@@ -471,10 +471,16 @@ private struct LimitWindowRow: View {
     let now: Date
     let resetTimeFormat: ResetTimeFormat
     let showsUsagePace: Bool
+    var showsBehindAheadPace: Bool? = nil
     /// Whether the reset says when it lands as well as how long there is.
     /// Decided for the whole card — see `ProviderLimitsContent`.
     var showsResetStamp: Bool = false
     var showsRemaining: Bool = false
+    @AppStorage(Preferences.showBehindAheadPaceKey) private var storedShowBehindAheadPace = false
+
+    private var isBehindAhead: Bool {
+        showsBehindAheadPace ?? storedShowBehindAheadPace
+    }
     @Environment(\.codenotchAccentColor) private var accentColor
     @Environment(\.usageWatchLimit) private var watchLimit
     @Environment(\.usageCriticalLimit) private var criticalLimit
@@ -505,8 +511,10 @@ private struct LimitWindowRow: View {
         guard showsUsagePace, let pace = window.usagePace(now: now) else {
             return Text("")
         }
-        return Text(" · \(pace.summary)")
-            .foregroundColor(pace.isDeficit ? .orange : secondaryInk)
+        let summary = pace.summary(behindAhead: isBehindAhead)
+        let isAttention = isBehindAhead ? pace.evaluate().isAhead : pace.isDeficit
+        return Text(" · \(summary)")
+            .foregroundColor(isAttention ? .orange : secondaryInk)
     }
 
     /// Blank rather than invented: some providers never say when the window rolls.
