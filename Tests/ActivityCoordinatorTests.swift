@@ -9,8 +9,23 @@ final class ActivityCoordinatorTests: XCTestCase {
         var sessionsPublisher: AnyPublisher<[AgentSession], Never> { $sessions.eraseToAnyPublisher() }
         var starts = 0
         var stops = 0
+        var interval: TimeInterval = 2
         func start() { starts += 1 }
         func stop() { stops += 1 }
+    }
+
+    func testNewIntervalReachesEveryMonitorAndRestartsOnlyRunningOnes() {
+        let running = Monitor(), idle = Monitor()
+        let coordinator = ActivityCoordinator(
+            monitors: ["a": running, "b": idle]
+        ) { _, _ in }
+        coordinator.setEnabled(["a"])
+        coordinator.setInterval(5)
+        XCTAssertEqual(running.interval, 5)
+        XCTAssertEqual(idle.interval, 5)
+        XCTAssertEqual(running.stops, 1)
+        XCTAssertEqual(running.starts, 2)
+        XCTAssertEqual(idle.starts, 0)
     }
 
     func testOnlyConnectedMonitorsRunAndReapplyingDoesNotRestartThem() {

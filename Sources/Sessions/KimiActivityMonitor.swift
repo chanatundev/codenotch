@@ -20,7 +20,7 @@ final class KimiActivityMonitor: ObservableObject, AgentActivityMonitor {
     var sessionsPublisher: AnyPublisher<[AgentSession], Never> { $sessions.eraseToAnyPublisher() }
 
     private let root: URL
-    private let interval: TimeInterval
+    var interval: TimeInterval
     private let staleAfter: TimeInterval
     private var timer: Timer?
 

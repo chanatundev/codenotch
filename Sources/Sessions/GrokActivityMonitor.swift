@@ -24,7 +24,7 @@ final class GrokActivityMonitor: ObservableObject, AgentActivityMonitor {
 
     private let activeURL: URL
     private let sessionsRoot: URL
-    private let interval: TimeInterval
+    var interval: TimeInterval
     private let staleAfter: TimeInterval
     private var timer: Timer?
     /// One scan at a time: a slow one is not stacked on by the next tick.

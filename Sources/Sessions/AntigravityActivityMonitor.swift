@@ -17,7 +17,7 @@ final class AntigravityActivityMonitor: AgentActivityMonitor {
     var sessionsPublisher: AnyPublisher<[AgentSession], Never> { $sessions.eraseToAnyPublisher() }
 
     private let roots: [URL]
-    private let interval: TimeInterval
+    var interval: TimeInterval
     /// How recently a transcript must have been written to count as live.
     /// Generous, because a model can think for a while between two lines.
     private let staleAfter: TimeInterval

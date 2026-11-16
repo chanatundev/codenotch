@@ -7,6 +7,8 @@ import Foundation
 final class OpenCodeActivityMonitor: ObservableObject, AgentActivityMonitor {
     @Published private(set) var sessions: [AgentSession] = []
     var sessionsPublisher: AnyPublisher<[AgentSession], Never> { $sessions.eraseToAnyPublisher() }
+    /// Not on the session-interval setting: this monitor is run by the OpenCode bridge.
+    var interval: TimeInterval = 1
 
     nonisolated static var directory: URL {
         FileManager.default.homeDirectoryForCurrentUser
@@ -37,7 +39,7 @@ final class OpenCodeActivityMonitor: ObservableObject, AgentActivityMonitor {
         stop()
         watchingSince = Date().timeIntervalSince1970 * 1000
         rescan()
-        let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
+        let timer = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.rescan() }
         }
         RunLoop.main.add(timer, forMode: .common)

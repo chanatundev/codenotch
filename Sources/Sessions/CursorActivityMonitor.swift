@@ -27,7 +27,7 @@ final class CursorActivityMonitor: ObservableObject, AgentActivityMonitor {
     var sessionsPublisher: AnyPublisher<[AgentSession], Never> { $sessions.eraseToAnyPublisher() }
 
     private let store: URL
-    private let interval: TimeInterval
+    var interval: TimeInterval
     /// How long a conversation may go without being written to before its run
     /// is treated as over.
     ///

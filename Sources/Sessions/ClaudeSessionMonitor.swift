@@ -18,7 +18,11 @@ final class ClaudeSessionMonitor: ObservableObject, AgentActivityMonitor {
     var sessionsPublisher: AnyPublisher<[AgentSession], Never> { $sessions.eraseToAnyPublisher() }
 
     private let directory: URL
-    private let livenessInterval: TimeInterval
+    private var livenessInterval: TimeInterval
+    var interval: TimeInterval {
+        get { livenessInterval }
+        set { livenessInterval = newValue }
+    }
     /// Nil leaves the monitor reading nothing but the registry, which is what
     /// the tests that only care about the registry want.
     private let transcripts: ClaudeTranscriptReader?

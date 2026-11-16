@@ -23,7 +23,7 @@ final class GeminiAPIActivityMonitor: AgentActivityMonitor {
     private let geminiRoot: URL
     private let opencodeDatabase: URL
     private let hermesDatabase: URL
-    private let interval: TimeInterval
+    var interval: TimeInterval
     /// How recently a source must have been touched to count as live. Generous,
     /// because a model can think for a while between two lines.
     private let staleAfter: TimeInterval

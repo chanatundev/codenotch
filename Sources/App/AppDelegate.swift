@@ -1114,6 +1114,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.noteWorkState(providerID: id, sessions: sessions)
         }
         self.activityCoordinator = activity
+        // The sink's first value applies the stored interval before anything starts.
+        preferences.$sessionMonitorInterval
+            .sink { [weak activity] seconds in activity?.setInterval(seconds) }
+            .store(in: &cancellables)
         // Demo mode shows fixed sample data. A live monitor publishes on
         // subscribe, so its first emission (usually no sessions at all) would
         // overwrite the fixture sessions under the same provider id. Never

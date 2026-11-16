@@ -364,6 +364,15 @@ final class Preferences: ObservableObject {
         didSet { defaults.set(notchSurfaceStyle.rawValue, forKey: Keys.notchSurfaceStyle) }
     }
 
+    /// How often each session monitor looks, in seconds. Clamped to 1–60.
+    @Published var sessionMonitorInterval: Double {
+        didSet {
+            let clamped = min(max(sessionMonitorInterval, 1), 60)
+            if clamped != sessionMonitorInterval { sessionMonitorInterval = clamped; return }
+            defaults.set(sessionMonitorInterval, forKey: Keys.sessionMonitorInterval)
+        }
+    }
+
     @Published var watchLimit: Double {
         didSet {
             let clamped = min(max(watchLimit, 0.01), criticalLimit - 0.01)
@@ -690,6 +699,7 @@ final class Preferences: ObservableObject {
         static let weeklyHeadline = "weeklyHeadline"
         static let notchSurfaceStyle = "notchSurfaceStyle"
         static let watchLimit = "watchLimit"
+        static let sessionMonitorInterval = "sessionMonitorInterval"
         static let criticalLimit = "criticalLimit"
         static let colorTransitionStyle = "colorTransitionStyle"
         static let busyIndicatorStyle = "busyIndicatorStyle"
@@ -1091,6 +1101,7 @@ final class Preferences: ObservableObject {
         let critical = min(max(storedCriticalLimit, 0.02), 1.0)
         self.criticalLimit = critical
         self.watchLimit = min(max(storedWatchLimit, 0.01), critical - 0.01)
+        self.sessionMonitorInterval = min(max(defaults.object(forKey: Keys.sessionMonitorInterval) as? Double ?? 5, 1), 60)
         self.colorTransitionStyle = defaults.string(forKey: Keys.colorTransitionStyle)
             .flatMap(ColorTransitionStyle.init(rawValue:)) ?? .hardStep
         self.busyIndicatorStyle = defaults.string(forKey: Keys.busyIndicatorStyle)

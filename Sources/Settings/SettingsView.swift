@@ -1534,6 +1534,19 @@ struct SettingsView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+                HStack {
+                    Text(L10n.t("Session check interval"))
+                    Spacer()
+                    Text("\(Int(preferences.sessionMonitorInterval)) s")
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                    Stepper("", value: $preferences.sessionMonitorInterval, in: 1...60, step: 1)
+                        .labelsHidden()
+                }
+                Text(L10n.t("How often each agent's session files are checked for activity. Shorter notices a finished turn sooner but costs more CPU and battery. Applies to every session monitor."))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             // An ordinary row here, not a bar pinned across every pane —

@@ -119,7 +119,7 @@ final class CodexActivityMonitor: ObservableObject, AgentActivityMonitor {
     private let stateStore: URL
     private let desktopStore: URL
     private let profile: CodexProfile
-    private let interval: TimeInterval
+    var interval: TimeInterval
     /// How long after the last write a turn is still considered in flight.
     private let staleAfter: TimeInterval
     private var timer: Timer?

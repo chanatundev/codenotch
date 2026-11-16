@@ -289,8 +289,10 @@ final class UsageStore: ObservableObject {
 
     private func updateNotchSnapshots() {
         let cells = ProviderOrder.cells(from: snapshots, keeping: notchSnapshots)
-        notchSnapshots = ProviderOrder.arrange(cells, by: order, id: \.id)
+        let next = ProviderOrder.arrange(cells, by: order, id: \.id)
             .filter { !disconnected.contains($0.id) }
+        guard next != notchSnapshots else { return }
+        notchSnapshots = next
     }
 
     /// Model discovery does not need to re-read any cloud account's credential.
@@ -655,7 +657,7 @@ final class UsageStore: ObservableObject {
                              holdIndicator: Bool = false) -> Task<Void, Never> {
         if let task = fetchTasks[provider.id] { return task }
         let generation = generations[provider.id, default: 0]
-        refreshing.insert(provider.id)
+        if !refreshing.contains(provider.id) { refreshing.insert(provider.id) }
         let task = Task { [weak self] in
             guard let self else { return }
             if let fresh = await snapshot(from: provider, generation: generation, freshness: freshness) {
@@ -665,7 +667,7 @@ final class UsageStore: ObservableObject {
             }
             if holdIndicator { try? await Task.sleep(nanoseconds: 380_000_000) }
             guard generations[provider.id, default: 0] == generation else { return }
-            refreshing.remove(provider.id)
+            if refreshing.contains(provider.id) { refreshing.remove(provider.id) }
             fetchTasks.removeValue(forKey: provider.id)
         }
         fetchTasks[provider.id] = task
@@ -682,7 +684,11 @@ final class UsageStore: ObservableObject {
         guard !disconnected.contains(snapshot.id) else { return }
         var current = Dictionary(uniqueKeysWithValues: snapshots.map { ($0.id, $0) })
         current[snapshot.id] = named(snapshot).blockingSpentWeek()
-        snapshots = orderedProviders.compactMap { disconnected.contains($0.id) ? nil : current[$0.id] }
+        let next = orderedProviders.compactMap { disconnected.contains($0.id) ? nil : current[$0.id] }
+        // Every @Published write redraws the whole notch, and local runtimes
+        // publish an identical reading every second. Only a change is news.
+        guard next != snapshots else { return }
+        snapshots = next
     }
 
     /// Sign out of one provider: discard anything of its account that this app

@@ -65,6 +65,14 @@ final class ActivityCoordinator {
 
     func stop() { setEnabled([]) }
 
+    /// Every monitor takes the new interval, and the running ones restart so it
+    /// applies now rather than at their next start.
+    func setInterval(_ seconds: TimeInterval) {
+        for id in activeIDs { monitors[id]?.stop() }
+        for monitor in monitors.values { monitor.interval = seconds }
+        for id in activeIDs { monitors[id]?.start() }
+    }
+
     private func publish(_ id: String) {
         guard enabledIDs.contains(id) else { return }
         onSessions(id, mergedSessions(for: id))
