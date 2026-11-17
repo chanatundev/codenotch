@@ -1,12 +1,23 @@
 import Foundation
 
 struct UsagePace: Equatable {
-    /// Used quota minus elapsed time, expressed in percentage points.
+    /// Used quota minus elapsed time, expressed in percentage points of total quota.
     ///
     /// Positive is a deficit (burning too fast, runs out early); negative is
     /// held in reserve. `burnPoints` flips the sign, so the reserve that is
     /// about to expire unused reads positive for the burn-deficit sort.
     let percentagePoints: Double
+
+    /// Relative pace delta: ((Actual - Expected) / Expected) * 100%.
+    ///
+    /// Positive is ahead of pace (burning faster than expected rate);
+    /// negative is behind pace (burning slower than expected rate).
+    let relativePercentage: Double
+
+    init(percentagePoints: Double, relativePercentage: Double? = nil) {
+        self.percentagePoints = percentagePoints
+        self.relativePercentage = relativePercentage ?? percentagePoints
+    }
 
     var isDeficit: Bool { percentagePoints > 0 }
 
@@ -35,22 +46,35 @@ struct UsagePace: Equatable {
         var isOnPace: Bool { self == .onPace }
     }
 
-    /// Evaluates the pace against the cycle.
+    /// Evaluates the relative pace against the cycle.
     ///
     /// If the delta is small enough (magnitude < 0.1, or rounded to zero tenths),
-    /// it is `.onPace`. Otherwise positive percentagePoints is `.ahead` (burning
-    /// faster than time elapsed) and negative is `.behind` (burning slower).
+    /// it is `.onPace`. Otherwise positive relativePercentage is `.ahead` (burning
+    /// faster than expected rate) and negative is `.behind` (burning slower).
     func evaluate(threshold: Double = 0.1) -> Evaluation {
-        let magnitude = abs(percentagePoints)
+        let magnitude = abs(relativePercentage)
         let rounded = (magnitude * 10).rounded() / 10
         if rounded == 0 || magnitude < threshold {
             return .onPace
         }
-        return isDeficit ? .ahead(points: percentagePoints) : .behind(points: -percentagePoints)
+        return relativePercentage > 0
+            ? .ahead(points: relativePercentage)
+            : .behind(points: -relativePercentage)
+    }
+
+    var formattedPoints: String {
+        formattedValue(abs(percentagePoints))
+    }
+
+    var formattedRelative: String {
+        formattedValue(abs(relativePercentage))
     }
 
     var formattedMagnitude: String {
-        let magnitude = abs(percentagePoints)
+        formattedRelative
+    }
+
+    private func formattedValue(_ magnitude: Double) -> String {
         let rounded = (magnitude * 10).rounded() / 10
         return rounded == 0 && magnitude > 0
             ? "<0.1"
@@ -68,14 +92,14 @@ struct UsagePace: Equatable {
             case .onPace:
                 return L10n.t("On pace")
             case .ahead:
-                return L10n.t("\(formattedMagnitude)% ahead of pace")
+                return L10n.t("\(formattedRelative)% ahead of pace")
             case .behind:
-                return L10n.t("\(formattedMagnitude)% behind pace")
+                return L10n.t("\(formattedRelative)% behind pace")
             }
         } else {
             return isDeficit
-                ? L10n.t("\(formattedMagnitude)% deficit")
-                : L10n.t("\(formattedMagnitude)% reserved")
+                ? L10n.t("\(formattedPoints)% deficit")
+                : L10n.t("\(formattedPoints)% reserved")
         }
     }
 }
@@ -164,8 +188,18 @@ extension LimitWindow {
               let elapsedFraction = elapsedFraction(now: now) else { return nil }
         // Once the allowance is exhausted there is no negative quota to account for.
         let spentFraction = min(usedFraction, 1)
+        let points = (spentFraction - elapsedFraction) * 100
+
+        let relative: Double
+        if elapsedFraction > 0 {
+            relative = ((spentFraction - elapsedFraction) / elapsedFraction) * 100
+        } else {
+            relative = spentFraction > 0 ? 100 : 0
+        }
+
         return UsagePace(
-            percentagePoints: (spentFraction - elapsedFraction) * 100
+            percentagePoints: points,
+            relativePercentage: relative
         )
     }
 

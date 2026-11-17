@@ -53,10 +53,14 @@ final class UsagePaceTests: XCTestCase {
 
     func testCalculatesBehindAndAheadOfPace() throws {
         let deficit = try XCTUnwrap(pace(used: 0.98, remaining: 86400))
-        XCTAssertEqual(deficit.summary(behindAhead: true), "12.3% ahead of pace")
+        XCTAssertEqual(deficit.summary(behindAhead: true), "14.3% ahead of pace")
 
         let reserved = try XCTUnwrap(pace(used: 0.27))
-        XCTAssertEqual(reserved.summary(behindAhead: true), "23% behind pace")
+        XCTAssertEqual(reserved.summary(behindAhead: true), "46% behind pace")
+
+        // 50% burned in 1 day of a 7-day cycle (expected ~14.3%) is 250% ahead of expected pace
+        let heavyEarlyBurn = try XCTUnwrap(pace(used: 0.50, remaining: 6 * 86400, duration: 7 * 86400))
+        XCTAssertEqual(heavyEarlyBurn.summary(behindAhead: true), "250% ahead of pace")
 
         // Small enough percentage evaluates to "On pace"
         XCTAssertEqual(try XCTUnwrap(pace(used: 0.5004)).summary(behindAhead: true), "On pace")
@@ -71,7 +75,7 @@ final class UsagePaceTests: XCTestCase {
         XCTAssertFalse(deficitEval.isBehind)
         XCTAssertFalse(deficitEval.isOnPace)
         if case .ahead(let points) = deficitEval {
-            XCTAssertEqual(points, 12.285714, accuracy: 0.00001)
+            XCTAssertEqual(points, 14.333333, accuracy: 0.00001)
         } else {
             XCTFail("Expected .ahead")
         }
@@ -82,7 +86,7 @@ final class UsagePaceTests: XCTestCase {
         XCTAssertTrue(reservedEval.isBehind)
         XCTAssertFalse(reservedEval.isOnPace)
         if case .behind(let points) = reservedEval {
-            XCTAssertEqual(points, 23, accuracy: 0.00001)
+            XCTAssertEqual(points, 46.0, accuracy: 0.00001)
         } else {
             XCTFail("Expected .behind")
         }
