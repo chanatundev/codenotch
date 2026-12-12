@@ -29,6 +29,15 @@ struct ClaudeSessionRecord {
     /// to tell which account a desktop session belongs to. See
     /// `ClaudeDesktopSessionIndex`.
     let hostSessionID: String?
+    /// Whether `session.name` is only Claude Code's stand-in — the folder and
+    /// two characters, `nikat-49` — so a title from the transcript should
+    /// replace it. See `ClaudeTranscript.title(inTail:)`.
+    ///
+    /// Claude Code says so itself with `nameSource: "derived"`. A record with
+    /// no `nameSource` comes from a build that did not say, and its name was
+    /// the stand-in too. Any other source chose the name on purpose, and it
+    /// stays.
+    let hasDerivedName: Bool
     let session: AgentSession
 
     /// Whether the Claude desktop app is what started this session.
@@ -64,6 +73,12 @@ struct ClaudeSessionRecord {
         case ("blocked", _), (_, "waiting"): (state, reportsStatus) = (.waiting, true)
         case ("active", _), (_, "busy"):     (state, reportsStatus) = (.busy, true)
         case ("idle", _), (_, "idle"):       (state, reportsStatus) = (.idle, true)
+        // Claude is done and waiting for you, with a shell it started — a dev
+        // server, say — still running in the background. Left to the
+        // transcript, whose last word was the prompt it answered, a session
+        // like that read as working for as long as the server ran, and its
+        // Stop had nothing to stop.
+        case (_, "shell"):                   (state, reportsStatus) = (.idle, true)
         default:                             (state, reportsStatus) = (.idle, false)
         }
 
@@ -78,6 +93,8 @@ struct ClaudeSessionRecord {
         self.reportsStatus = reportsStatus
         self.entrypoint = entrypoint
         self.hostSessionID = json["hostSessionId"] as? String
+        let nameSource = json["nameSource"] as? String
+        self.hasDerivedName = nameSource == nil || nameSource == "derived"
         if let started = (json["startedAt"] as? NSNumber)?.doubleValue {
             self.startedAt = Date(timeIntervalSince1970: started / 1000)
         } else {

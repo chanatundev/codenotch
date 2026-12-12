@@ -91,7 +91,7 @@ struct SettingsOrb: View {
 
     static func restingTrim(for edge: NotchEdge, convex: Bool, reversed: Bool) -> ClosedRange<CGFloat> {
         let trim = restingTrim(for: edge, convex: convex)
-        return reversed ? MoveHandle.mirroredAlongStack(trim, isVertical: edge.stackIsVertical) : trim
+        return reversed ? MoveHandle.mirroredAlongStack(trim, isVertical: edge.isVertical) : trim
     }
 
     static let badgeSize: CGFloat = Design.px(26)

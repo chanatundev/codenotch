@@ -3,8 +3,10 @@ import Foundation
 /// Which screen edge the notch is welded to.
 ///
 /// The edge decides two things that ripple through the whole surface: which way
-/// the provider stack runs, and which way the tooltip leaves. Side edges keep
-/// their vertical column; Top and Bottom use horizontal rows.
+/// the provider stack runs, and which way the tooltip leaves. A side edge keeps
+/// the original vertical column. Top and bottom turn the stack on its side —
+/// four cells stacked vertically make the notch 401pt long, and hanging that off
+/// the menu bar would reach a quarter of the way down the screen.
 enum NotchEdge: String, CaseIterable, Identifiable {
     case right
     case left
@@ -13,13 +15,10 @@ enum NotchEdge: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
-    /// True when the screen edge itself runs vertically.
+    /// True when the stack runs down the screen rather than across it.
     var isVertical: Bool { self == .right || self == .left }
 
-    /// True when provider cells run down the screen.
-    var stackIsVertical: Bool { isVertical }
-
-    /// Where the tooltip extends from the notch.
+    /// Where the tooltip goes: away from the bezel, always.
     enum TooltipDirection: Equatable {
         case leading    // card to the left of the notch
         case trailing   // card to the right of it
@@ -48,10 +47,11 @@ enum NotchEdge: String, CaseIterable, Identifiable {
         }
     }
 
-    /// A unit vector along the provider stack. Each stack follows its screen
-    /// edge; Top runs left to right and expands inward below the bezel.
+    /// A unit vector along the stack, in the same panel coordinates as
+    /// `outward`. Perpendicular to it by construction: the stack runs *along*
+    /// the bezel, and `across` leaves the bezel at a right angle.
     var alongDirection: CGPoint {
-        stackIsVertical ? CGPoint(x: 0, y: 1) : CGPoint(x: 1, y: 0)
+        isVertical ? CGPoint(x: 0, y: 1) : CGPoint(x: 1, y: 0)
     }
 
     var title: String {
@@ -70,7 +70,7 @@ enum NotchEdge: String, CaseIterable, Identifiable {
         case .left:
             return L10n.t("Attached to the left-hand screen edge. Option-drag to move up or down.")
         case .top:
-            return L10n.t("A horizontal provider strip that opens below the menu bar and hardware notch.")
+            return L10n.t("A wide bar across the top, readings side by side. On a Mac with a notch of its own it runs up to meet it, so the two read as one shape.")
         case .bottom:
             return L10n.t("Attached to the bottom screen edge. Option-drag to move left or right.")
         }

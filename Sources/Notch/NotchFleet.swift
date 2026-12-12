@@ -25,6 +25,11 @@ final class NotchFleet {
     private(set) var scope: NotchScreenScope
     private var edge: NotchEdge
     private var visibility: NotchVisibility = .onHover
+    private var keepsOpenWhileSessionActive = false
+    /// The preference is on and any provider has a session busy or waiting on you.
+    private var sessionActive: Bool {
+        keepsOpenWhileSessionActive && sessions.values.joined().contains { $0.state == .busy || $0.state == .waiting }
+    }
 
     private var snapshots: [ProviderSnapshot] = []
     private(set) var thinkingModels: [String: Date] = [:]
@@ -57,6 +62,7 @@ final class NotchFleet {
     private var criticalLimit: Double = 0.70
     private var colorTransitionStyle: ColorTransitionStyle = .hardStep
     private var busyIndicatorStyle: BusyIndicatorStyle = .arc
+    private var typographyScale: CGFloat = 1.0
     /// One choice for the whole fleet, like the edge and the size: a weekly
     /// ring on one display and not another would read as a bug.
     private var weeklyRing: WeeklyRing = .off
@@ -65,7 +71,11 @@ final class NotchFleet {
     private var weeklyReading: Bool = false
     private var showsRemainingInNotch: Bool = false
     private var shutRingsWhenSpent: Bool = true
-    private var foldsForFullScreen = true
+    private var autoHideMode: AutoHideMode = .onFullscreen
+    private var foldsForFullScreen: Bool {
+        get { autoHideMode != .never }
+        set { autoHideMode = newValue ? .onFullscreen : .never }
+    }
     private var surfaceStyle: NotchSurfaceStyle = .glass
     private var deepSeekPricingEnabled = true
     private var deepSeekPricingSchedule = DeepSeekPricing.Schedule.current
@@ -187,6 +197,14 @@ final class NotchFleet {
         }
     }
 
+    func apply(keepOpenWhileSessionActive: Bool) {
+        keepsOpenWhileSessionActive = keepOpenWhileSessionActive
+        let active = sessionActive
+        for controller in controllers.values {
+            controller.apply(sessionActive: active)
+        }
+    }
+
     /// Only `.mainDisplay` has a single, unassigned controller for this to
     /// mean anything to — reconciling picks it a screen using the new
     /// preference the same way it does on a screen-parameter change.
@@ -208,10 +226,10 @@ final class NotchFleet {
         }
     }
 
-    func apply(foldsForFullScreen: Bool) {
-        self.foldsForFullScreen = foldsForFullScreen
+    func apply(autoHideMode: AutoHideMode) {
+        self.autoHideMode = autoHideMode
         for controller in controllers.values {
-            controller.apply(foldsForFullScreen: foldsForFullScreen)
+            controller.apply(autoHideMode: autoHideMode)
         }
     }
 
@@ -256,6 +274,10 @@ final class NotchFleet {
         }
     }
 
+    func apply(foldsForFullScreen: Bool) {
+        apply(autoHideMode: foldsForFullScreen ? .onFullscreen : .never)
+    }
+
     func apply(weeklyRing: WeeklyRing) {
         self.weeklyRing = weeklyRing
         for model in models {
@@ -288,6 +310,14 @@ final class NotchFleet {
         self.busyIndicatorStyle = busyIndicatorStyle
         for controller in controllers.values {
             controller.model.busyIndicatorStyle = busyIndicatorStyle
+        controller.model.typographyScale = typographyScale
+        }
+    }
+
+    func apply(typographyScale: CGFloat) {
+        self.typographyScale = typographyScale
+        for controller in controllers.values {
+            controller.model.typographyScale = typographyScale
         }
     }
 
@@ -446,6 +476,10 @@ final class NotchFleet {
             }
             controller.model.now = now
         }
+        let active = sessionActive
+        for controller in controllers.values {
+            controller.apply(sessionActive: active)
+        }
     }
 
     // MARK: - Reconciliation
@@ -545,7 +579,7 @@ final class NotchFleet {
         let controller = NotchWindowController()
         controller.assignedScreen = screen
         controller.displayPreference = displayPreference
-        controller.foldsForFullScreen = foldsForFullScreen
+        controller.autoHideMode = autoHideMode
         controller.model.edge = edge
         controller.model.alongOffset = alongOffset
         // Set before `show()`, so a display plugged in later builds its panel
@@ -557,6 +591,7 @@ final class NotchFleet {
         controller.model.criticalLimit = criticalLimit
         controller.model.colorTransitionStyle = colorTransitionStyle
         controller.model.busyIndicatorStyle = busyIndicatorStyle
+        controller.model.typographyScale = typographyScale
         controller.model.weeklyRing = weeklyRing
         controller.model.weeklyRingDashed = weeklyRingDashed
         controller.model.showsNotchReadings = showsNotchReadings
@@ -592,6 +627,7 @@ final class NotchFleet {
         controller.model.refreshing = refreshing
         controller.model.sessions = sessions
         controller.model.now = Date()
+        controller.apply(sessionActive: sessionActive)
         controller.apply(visibility)
         controller.show()
         return controller

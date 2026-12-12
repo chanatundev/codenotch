@@ -49,8 +49,10 @@ struct ProviderRing: View {
     /// Where the user asked for it, if at all.
     var weeklyRing: WeeklyRing = .off
     var bandOverride: UsageBand? = nil
-    var primaryPaceBand: UsagePaceBand? = nil
-    var weeklyRingPaceBand: UsagePaceBand? = nil
+    /// The expected pace marker fraction (0...1) along the progress arc,
+    /// derived from elapsed time in the reset window.
+    var paceMarkerFraction: Double? = nil
+    var weeklyPaceMarkerFraction: Double? = nil
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.codenotchReduceTransparency) private var reduceTransparency
@@ -85,25 +87,22 @@ struct ProviderRing: View {
         isStale ? Palette.textSecondary : band.color(accent: accentColor)
     }
 
-    private func paceColor(for band: UsagePaceBand) -> Color {
-        switch band {
-        case .deeplyAhead:      Palette.paceDeepAhead
-        case .slightlyAhead:    Palette.paceSlightlyAhead
-        case .slightlyBehind:   Palette.paceSlightlyBehind
-        case .deeplyBehind:     Palette.paceDeepBehind
-        }
-    }
-
-    /// Pace colour takes priority when Show usage pace supplies a pace for the
-    /// headline window. Otherwise keep the user's existing ramp or step style.
-    /// A ring with no pace reading keeps upstream's spent-window treatment.
+    /// The ring's actual stroke colour: a continuous ramp when that style is chosen, falling
+    /// back to the discrete `band.color(accent:)` in hard-step mode and everywhere `band` itself
+    /// special-cases — blocked (no fraction is meaningful once a limit is spent) and an explicit
+    /// override from the caller (a deliberate discrete choice, not a reading to interpolate).
+    /// Both rings shut when either window is spent — the week's block, or a
+    /// headline fraction at the limit with no block to say it. A spent 5-hour
+    /// beside a healthy week shuts like the reverse: right now nothing on
+    /// either arc is usable, however green one of them reads alone.
     var showsShutRings: Bool {
         shutRingsWhenSpent && (weeklyExhausted || (usedFraction ?? 0) >= 1)
     }
 
     /// The shutdown colour: dark grey where the meters read what is left —
     /// grey says "this tells you nothing usable" — and the red 100% earns
-    /// where they read what is spent, even where the arc's own window is healthy.
+    /// where they read what is spent, even where the arc's own window is
+    /// healthy.
     private var shutRingColor: Color {
         if showsRemaining { return Palette.textSecondary }
         guard colorTransitionStyle == .ramp else { return UsageBand.exhausted.color(accent: accentColor) }
@@ -111,7 +110,6 @@ struct ProviderRing: View {
     }
 
     private var primaryRingColor: Color {
-        if let primaryPaceBand { return paceColor(for: primaryPaceBand) }
         if showsShutRings { return shutRingColor }
         guard !isBlocked, bandOverride == nil, colorTransitionStyle == .ramp else {
             return band.color(accent: accentColor)
@@ -126,10 +124,8 @@ struct ProviderRing: View {
         weeklyFraction.map { Percent.metered($0, showingRemaining: showsRemaining) }
     }
     private var weeklySweep: CGFloat { CGFloat(min(max(displayWeeklyFraction ?? 0, 0), 1)) }
-    /// The secondary weekly ring uses its own pace when available, otherwise
-    /// the same ramp or step style as the primary ring.
+    /// Same fallback rule as `primaryRingColor`, minus `bandOverride` — the weekly ring has none.
     private var weeklyRingColor: Color {
-        if let weeklyRingPaceBand { return paceColor(for: weeklyRingPaceBand) }
         if showsShutRings { return shutRingColor }
         guard !isBlocked, colorTransitionStyle == .ramp else { return weeklyBand.color(accent: accentColor) }
         return UsageBand.rampColor(for: weeklyFraction ?? 0, watchLimit: watchLimit, accent: accentColor)
@@ -206,6 +202,10 @@ struct ProviderRing: View {
                         // that sweeps reads as a measurement being taken.
                         .animation(NotchMotion.reading, value: sweep)
                         .animation(NotchMotion.reading, value: band)
+
+                    if let marker = paceMarkerFraction, !isRefreshing {
+                        RingPaceMarker(position: marker)
+                    }
                 }
 
                 // The weekly limit, when there is one and it has been asked
@@ -246,6 +246,13 @@ struct ProviderRing: View {
                         .rotationEffect(.degrees(-90))
                         .animation(NotchMotion.reading, value: weeklySweep)
                         .animation(NotchMotion.reading, value: weeklyBand)
+
+                    if let weeklyMarker = weeklyPaceMarkerFraction, !isRefreshing {
+                        RingPaceMarker(position: weeklyMarker,
+                                       radius: radius,
+                                       length: RingPaceMarker.weeklyLength,
+                                       width: RingPaceMarker.weeklyWidth)
+                    }
                 }
 
                 ProviderGlyphView(glyph: glyph, customIconFilename: customIconFilename)
@@ -364,13 +371,11 @@ struct ProviderCell: View {
     var showsWeeklyReading: Bool = false
     /// Whether the percentage is drawn under the ring.
     ///
-    /// Off where the strip is too shallow for a reading below the ring. The
-    /// reading remains available in the hover card.
+    /// Off where the cell sits in a menu-bar strip beside the hardware notch:
+    /// the strip is the menu bar's height, which one ring already fills, and a
+    /// second line would be drawn in the bezel. The reading is still a hover
+    /// away in the card.
     var showsReading: Bool = true
-    var fiveHourPace: UsagePaceIndicator? = nil
-    var weeklyPace: UsagePaceIndicator? = nil
-    var primaryRingPace: UsagePaceIndicator? = nil
-    var weeklyRingPace: UsagePaceIndicator? = nil
 
     /// Whether the cell reads what is left rather than what is spent: the
     /// figure under the ring and the arcs' sweep. The bands still judge by
@@ -379,6 +384,22 @@ struct ProviderCell: View {
     /// Whether a spent window shuts the rings: both arcs say shut rather
     /// than their own window's colour. Mirrors the Appearance setting.
     var shutRingsWhenSpent: Bool = true
+    var showsUsagePace: Bool? = nil
+    var now: Date = Date()
+
+    @AppStorage(Preferences.showUsagePaceKey) private var showUsagePace = false
+
+    private var effectiveShowsUsagePace: Bool { showsUsagePace ?? showUsagePace }
+
+    var headlinePaceMarker: Double? {
+        guard effectiveShowsUsagePace, snapshot.localModel == nil, snapshot.hasReading else { return nil }
+        return snapshot.headline?.paceMarkerFraction(now: now, showingRemaining: showsRemaining)
+    }
+
+    var weeklyPaceMarker: Double? {
+        guard effectiveShowsUsagePace, weeklyRing != .off, snapshot.hasReading else { return nil }
+        return snapshot.weeklyLimitWindow?.paceMarkerFraction(now: now, showingRemaining: showsRemaining)
+    }
 
     private var reading: ProviderReading {
         ProviderReading(snapshot: snapshot, weeklyRing: weeklyRing,
@@ -413,8 +434,8 @@ struct ProviderCell: View {
                 weeklyFraction: snapshot.hasReading ? snapshot.weeklyFraction : nil,
                 weeklyRing: weeklyRing,
                 bandOverride: snapshot.bandOverride,
-                primaryPaceBand: primaryRingPace?.band,
-                weeklyRingPaceBand: weeklyRingPace?.band
+                paceMarkerFraction: headlinePaceMarker,
+                weeklyPaceMarkerFraction: weeklyPaceMarker
             )
             if showsReading { reading }
         }
@@ -425,14 +446,9 @@ struct ProviderCell: View {
 
     /// Everything the cell says, as one sentence for VoiceOver and the tests.
     var accessibilityText: String {
-        let base = snapshot.localModel.map {
+        snapshot.localModel.map {
             "\($0.brand.map { "\($0.displayName), " } ?? "")\($0.name), \(snapshot.displayName) local, \(snapshot.showsLocalPerformance ? (snapshot.localPerformance.map { "Last generation speed \($0.speedText), \($0.band.label)" } ?? "Speed not measured") : "Loaded"), \($0.detail)\(localActivityText)\(localLedgerText)"
         } ?? "\(snapshot.displayName), \(readingText)"
-        let paceLabels = [
-            fiveHourPace.map { L10n.t("5-hour pace, \($0.pace.summary)") },
-            weeklyPace.map { L10n.t("Weekly pace, \($0.pace.summary)") }
-        ].compactMap { $0 }
-        return paceLabels.isEmpty ? base : "\(base), \(paceLabels.joined(separator: ", "))"
     }
 
     /// What the model is doing, the way the tooltip's header says it.
@@ -446,6 +462,71 @@ struct ProviderCell: View {
         guard let ledger = snapshot.localLedger else { return "" }
         let context = snapshot.localContextFraction.map { ", Context \(Percent.text(for: $0))% full" } ?? ""
         return "\(context), Tokens today \(ledger.tokensTodayText), \(ledger.requestsTodayText) requests"
+    }
+}
+
+/// Angle (in degrees) for a marker on a circular progress ring, starting at 12 o'clock and sweeping clockwise.
+func ringPaceMarkerAngle(position: Double) -> Double {
+    position * 360
+}
+
+/// The tick on a circular progress ring marking the share of the cycle elapsed —
+/// where the arc *should* be, so a glance says whether the burn is ahead of the
+/// clock (deficit) or behind it (reserve).
+struct RingPaceMarker: View {
+    /// 0...1 from the top (12 o'clock), sweeping clockwise — see `LimitWindow.paceMarkerFraction`.
+    let position: Double
+    var radius: CGFloat = (NotchLayout.ringDiameter - NotchLayout.trackStroke) / 2
+    var length: CGFloat = Self.headlineLength
+    var width: CGFloat = Design.px(2)
+    var edge: CGFloat = Self.edge
+
+    /// The main ring's tick, edge and all, spans the track and stops there.
+    /// Any longer, it met the outside weekly ring's tick whenever the two
+    /// windows stood at the same point of their cycles, and the two read as
+    /// one mark.
+    static let headlineLength = NotchLayout.trackStroke - 2 * edge
+    /// The weekly ring's tick: thinner and shorter, for the thinner ring.
+    static let weeklyLength = NotchLayout.weeklyRingStroke + Design.px(2)
+    static let weeklyWidth = Design.px(1.5)
+    /// Half the bar's edge, on both rings. A full point made the weekly tick
+    /// wider than the weekly ring itself and, inside the main ring, reached
+    /// into the glyph's box; half a point is still one device pixel of edge on
+    /// a Retina screen.
+    static let edge: CGFloat = 0.5
+
+    var body: some View {
+        PaceTick(width: width, length: length, edge: edge)
+            .offset(y: -radius)
+            .frame(width: NotchLayout.ringDiameter, height: NotchLayout.ringDiameter)
+            .rotationEffect(.degrees(ringPaceMarkerAngle(position: position)))
+            .animation(NotchMotion.reading, value: position)
+    }
+}
+
+/// The pace tick itself, on a bar or a ring: the primary ink with an edge of
+/// the opposite ink around it, 1pt on a bar and half that on a ring. The
+/// ink alone vanishes on the light fills — white is about 1.1:1 on the watch
+/// yellow and 1.3:1 on the ample green — and the edge is what reads there. On
+/// the card's own background the edge melts into it and the tick's ends carry
+/// the contrast, which is why the ink stays the card's rather than switching
+/// with the fill: black ends would vanish on a black card. Laid out at the
+/// tick's own size, so the edge does not move it.
+struct PaceTick: View {
+    let width: CGFloat
+    let length: CGFloat
+    var edge: CGFloat = Self.edge
+    static let edge: CGFloat = 1
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: width / 2, style: .continuous)
+            .fill(Palette.textPrimary)
+            .frame(width: width, height: length)
+            .background(
+                RoundedRectangle(cornerRadius: width / 2 + edge, style: .continuous)
+                    .fill(Palette.paceTickEdge)
+                    .padding(-edge)
+            )
     }
 }
 
@@ -631,10 +712,12 @@ struct ProviderReading: View {
     /// Whether it reads as the pair, "30%/70%".
     var isPair: Bool { snapshot.hasReading && weeklyReading != nil }
 
+    @Environment(\.typographyScale) private var typographyScale
+
     /// How wide it is drawn across the Mac's notch, in design points — what
     /// the side carrying it is sized to.
     var acrossWidth: CGFloat {
-        let size = isPair ? Typography.percentPairAcrossSize : Typography.percentAcrossSize
+        let size = (isPair ? Typography.percentPairAcrossSize : Typography.percentAcrossSize) * typographyScale
         let font = NSFont.monospacedDigitSystemFont(ofSize: size, weight: .semibold)
         return ceil((text as NSString).size(withAttributes: [.font: font]).width)
     }
@@ -642,7 +725,7 @@ struct ProviderReading: View {
     var body: some View {
         if let width = across {
             Text(text)
-                .font(isPair ? Typography.percentPairAcross : Typography.percentAcross)
+                .font(isPair ? Typography.percentPairAcross(scale: typographyScale) : Typography.percentAcross(scale: typographyScale))
                 .monospacedDigit()
                 .foregroundStyle(foreground)
                 .lineLimit(1)
@@ -658,7 +741,7 @@ struct ProviderReading: View {
 
     private var underTheRing: some View {
         Text(text)
-            .font(snapshot.hasReading && weeklyReading != nil ? Typography.percentPair : Typography.percent)
+            .font(snapshot.hasReading && weeklyReading != nil ? Typography.percentPair(scale: typographyScale) : Typography.percent(scale: typographyScale))
             .foregroundStyle(foreground)
             // Keep local speeds inside the ring's column so longer units
             // cannot consume the notch's existing side margins.

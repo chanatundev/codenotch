@@ -2,16 +2,11 @@ import SwiftUI
 
 struct NotchRootView: View {
     @ObservedObject var model: NotchViewModel
+    private static let panelSpace = "notch-panel"
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.codenotchReduceTransparency) private var reduceTransparency
     @Environment(\.codenotchHeadlessGlass) private var headlessGlass
     @Environment(\.colorScheme) private var colorScheme
-    @AppStorage(Preferences.showUsagePaceKey) private var showUsagePace = false
-
-    private var paceIndicators: UsagePaceIndicators? {
-        guard showUsagePace else { return nil }
-        return UsagePaceIndicators.make(from: model.snapshots, now: model.now)
-    }
 
     var body: some View {
         // Measured rather than assumed: the panel's real size is whatever
@@ -30,6 +25,12 @@ struct NotchRootView: View {
                     GooNeck(neck: neck)
                         .fill(Palette.notch)
                         .transition(.identity)
+                }
+                // The joined notch's black, as one shape across the hole — see
+                // `NotchViewModel.mergedSpan`. Under the copies, which carry only
+                // their content while it shows.
+                if let span = model.mergedSpan {
+                    mergedNotch(place, span: span)
                 }
                 ForEach(model.wings) { wing in
                     notch(place, wing: wing)
@@ -198,18 +199,17 @@ struct NotchRootView: View {
                             y: model.edge.outward.y * Design.px(24)
                         )))
                 }
-
                 if model.showConfetti {
                     ConfettiView { model.showConfetti = false }
                         .frame(width: 300, height: 220)
                         .position(place.point(along: model.notchMiddleAlong,
                                               across: model.edge == .top
-                                                ? model.activeTopOffset + model.contentDepth * model.sizeScale / 2
+                                                ? model.contentDepth * model.sizeScale / 2
                                                 : model.contentDepth / 2))
-                        .zIndex(10)
                 }
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
+            .coordinateSpace(name: Self.panelSpace)
         }
         .animation(motion(NotchMotion.unfold), value: model.isExpanded)
         .tint(model.accentColor.color)
@@ -229,6 +229,7 @@ struct NotchRootView: View {
         .environment(\.usageCriticalLimit, model.criticalLimit)
         .environment(\.colorTransitionStyle, model.colorTransitionStyle)
         .environment(\.busyIndicatorStyle, model.busyIndicatorStyle)
+        .environment(\.typographyScale, model.typographyScale)
         .onAppear { arcSeparation = arcsOut ? 1 : 0 }
         .onChange(of: arcsOut) { _, open in
             // Both ways as motion, from wherever it is: out as the notch opens,
@@ -308,6 +309,7 @@ struct NotchRootView: View {
     /// past its place and the spring back are in the arc's own path — see
     /// `GooArc` — where a spring here spent the stretch in its first instant.
     static let arcDivide = Animation.timingCurve(0.35, 0, 0.25, 1, duration: 0.95)
+
 
     @ViewBuilder
     private func notch(_ place: NotchPlacement, wing: NotchViewModel.Wing) -> some View {
@@ -410,7 +412,8 @@ struct NotchRootView: View {
                 // No `else`: the solid fill below is mounted in every style anyway,
                 // and below macOS 26 `glassy` is always false, so it is simply left
                 // at full opacity.
-                shape.fill(Palette.notch).opacity(glassy || dock ? 0 : 1)
+                // Joined, the black is the one merged span underneath instead.
+                shape.fill(Palette.notch).opacity(glassy || dock || model.drawsMergedNotch ? 0 : 1)
 
             }
         }   
@@ -460,7 +463,7 @@ struct NotchRootView: View {
             // is joined to — see `NotchViewModel.wings`.
             .position(place.point(
                 along: wing.lead + wing.length / 2,
-                across: (model.edge == .top ? model.activeTopOffset : 0) + wing.depth / 2
+                across: wing.depth / 2
             ))
             // Pushed a shade past the bezel, and then clipped by the panel.
             //
@@ -476,6 +479,49 @@ struct NotchRootView: View {
             // the Dock keeps from the screen's edge.
             .offset(x: model.edge.outward.x * (dock ? -model.edgeGap : Self.bezelBleed),
                     y: model.edge.outward.y * (dock ? -model.edgeGap : Self.bezelBleed))
+    }
+
+    /// **The joined notch as one shape**, stretching across the hole.
+    ///
+    /// Placed and scaled exactly as a copy is — same frame, same anchor at the
+    /// bezel, same bleed past it — so where it and a copy overlap they are the
+    /// same outline. In the hand it follows the carried bar unanimated and
+    /// unseen; let go onto the hole it shows at once and its ends ride the
+    /// unfold spring out to the copies', which is the notch stretching. Fading
+    /// is only for leaving: folding into the hole, or being picked back up.
+    @ViewBuilder
+    private func mergedNotch(_ place: NotchPlacement,
+                             span: (lead: CGFloat, length: CGFloat, depth: CGFloat)) -> some View {
+        let wing = NotchViewModel.Wing(id: -1, lead: span.lead, onTheLeft: false,
+                                       carriesCells: false, length: span.length, depth: span.depth)
+        let size = copySize(wing)
+        let shown = model.drawsMergedNotch
+        model.mergedShape
+            .fill(Palette.notch)
+            .frame(width: size.width, height: size.height)
+            // Surface tension: taking the hole, the body sags a little deeper
+            // under its own weight and draws back up, so the stretch lands
+            // like liquid rather than a rect resizing.
+            .keyframeAnimator(initialValue: CGFloat(1), trigger: shown) { body, sag in
+                body.scaleEffect(x: 1, y: sag, anchor: bezelAnchor)
+            } keyframes: { _ in
+                if shown && !reduceMotion {
+                    SpringKeyframe(1.06, duration: 0.18, spring: .smooth)
+                    SpringKeyframe(0.985, duration: 0.22, spring: .smooth)
+                    SpringKeyframe(1, duration: 0.4, spring: .bouncy)
+                } else {
+                    LinearKeyframe(1, duration: 0.01)
+                }
+            }
+            .scaleEffect(model.sizeScale, anchor: bezelAnchor)
+            .position(place.point(along: span.lead + span.length / 2, across: span.depth / 2))
+            .offset(x: model.edge.outward.x * Self.bezelBleed,
+                    y: model.edge.outward.y * Self.bezelBleed)
+            .animation(model.holdsOffTheCutout ? nil : motion(NotchMotion.join),
+                       value: MergedSpanKey(lead: span.lead, length: span.length))
+            .opacity(shown ? 1 : 0)
+            .animation(shown ? nil : motion(NotchMotion.unfold), value: shown)
+            .allowsHitTesting(false)
     }
 
     /// A copy's frame in the notch's design measurements, which the size
@@ -531,7 +577,6 @@ struct NotchRootView: View {
 
     @ViewBuilder
     private var cells: some View {
-        let indicators = paceIndicators
         let stack = ForEach(Array(model.snapshots.enumerated()), id: \.element.id) { index, snapshot in
             ProviderCell(
                 snapshot: snapshot,
@@ -540,10 +585,6 @@ struct NotchRootView: View {
                 weeklyRing: model.weeklyRing,
                 showsWeeklyReading: model.weeklyReading,
                 showsReading: model.showsCellReading,
-                fiveHourPace: indicators?.fiveHourBySnapshotID[snapshot.id],
-                weeklyPace: indicators?.weeklyBySnapshotID[snapshot.id],
-                primaryRingPace: indicators?.primaryRingBySnapshotID[snapshot.id],
-                weeklyRingPace: indicators?.weeklyRingBySnapshotID[snapshot.id],
                 showsRemaining: model.showsRemainingInNotch,
                 shutRingsWhenSpent: model.shutRingsWhenSpent
             )
@@ -565,7 +606,13 @@ struct NotchRootView: View {
                 // the hover bands and the tooltip tails. Across a horizontal
                 // edge that is the ring alone — the label sits below it, in the
                 // notch's depth, and claims nothing here.
-                .frame(width: model.edge.stackIsVertical ? nil : NotchLayout.cellAlong(for: model.edge))
+                .frame(width: model.edge.isVertical ? nil : NotchLayout.cellAlong(for: model.edge))
+                .onGeometryChange(for: CGRect.self) { geometry in
+                    geometry.frame(in: .named(Self.panelSpace))
+                } action: { frame in
+                    model.renderedCellFrames[snapshot.id] = frame
+                }
+                .onDisappear { model.renderedCellFrames.removeValue(forKey: snapshot.id) }
                 .opacity(model.isExpanded ? 1 : 0)
                 // A short slide toward the edge, no scaling: the clip is
                 // already doing the concealing, and scaling on top of it
@@ -582,7 +629,7 @@ struct NotchRootView: View {
         }
 
         Group {
-            if model.edge.stackIsVertical {
+            if model.edge.isVertical {
                 VStack(spacing: model.cellSpacing) { stack }
                     .padding(.top, leadIn)
                     // The contents keep the expanded layout while folding, so
@@ -647,7 +694,7 @@ struct NotchRootView: View {
     private func orbCentre(_ place: NotchPlacement) -> CGPoint {
         place.point(
             along: model.handleWing.lead + model.orbAlong * model.sizeScale,
-            across: model.activeTopOffset + model.orbInset * model.sizeScale
+            across: model.orbInset * model.sizeScale
         )
     }
 
@@ -681,7 +728,7 @@ struct NotchRootView: View {
     static let gripReturn = Animation.easeIn(duration: 0.2)
 
     private func tooltipLength(_ snapshot: ProviderSnapshot) -> CGFloat {
-        model.edge.stackIsVertical ? cardAcross(snapshot) : NotchLayout.cardWidth
+        model.edge.isVertical ? cardAcross(snapshot) : NotchLayout.cardWidth
     }
 
     /// The card's extent across the stack (its height on a horizontal edge).
@@ -718,7 +765,7 @@ struct NotchRootView: View {
     private func tooltipCentre(
         _ place: NotchPlacement, index: Int, snapshot: ProviderSnapshot
     ) -> CGPoint {
-        let card = model.edge.stackIsVertical ? NotchLayout.cardWidth : cardAcross(snapshot)
+        let card = model.edge.isVertical ? NotchLayout.cardWidth : cardAcross(snapshot)
         // The ring it points at has moved with the notch, so the tail follows
         // it — but the card beyond the tail is drawn at its own size, and
         // `tooltipInset` already ends where the drawn notch does.
@@ -733,19 +780,19 @@ struct NotchRootView: View {
     private var updateCardAlong: CGFloat {
         let size = UpdateCard.size(for: model.edge.tooltipDirection)
         return model.cardAlong(centredOn: model.notchMiddleAlong,
-                               length: model.edge.stackIsVertical ? size.height : size.width)
+                               length: model.edge.isVertical ? size.height : size.width)
     }
 
     private func updateCardCentre(_ place: NotchPlacement) -> CGPoint {
         let size = UpdateCard.size(for: model.edge.tooltipDirection)
-        let across = model.edge.stackIsVertical ? size.width : size.height
+        let across = model.edge.isVertical ? size.width : size.height
         return place.point(along: updateCardAlong,
                            across: model.tooltipInset + (NotchLayout.tailLength + across) / 2)
     }
 
     private func resetCardCentre(_ place: NotchPlacement, index: Int) -> CGPoint {
-        let card = model.edge.stackIsVertical ? NotchLayout.cardWidth : UsageResetCard.cardHeight
-        let cardAlong = model.edge.stackIsVertical ? UsageResetCard.cardHeight : NotchLayout.cardWidth
+        let card = model.edge.isVertical ? NotchLayout.cardWidth : UsageResetCard.cardHeight
+        let cardAlong = model.edge.isVertical ? UsageResetCard.cardHeight : NotchLayout.cardWidth
         return place.point(
             along: model.tooltipAlong(index: index, length: cardAlong),
             across: model.tooltipInset + (NotchLayout.tailLength + card) / 2
@@ -1001,6 +1048,38 @@ struct GooNeck: Shape {
         let inside = -(r + 1)
         func at(_ s: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: n.wall + n.side * s, y: y) }
         var path = Path()
+        // **The strand's end inside the hole**, rounded like the end of a notch.
+        // It used to drop straight from the bezel to the hole's foot just in
+        // past the corner, which the housing hides on the display — but a
+        // screenshot or a recording has no housing, and there it was a flat
+        // side with a sharp corner, cut off in mid-air. Taken a little further
+        // in and turned with the hole's own corner, it reads as goo coming out
+        // of the hole; all of what changed is still under the housing.
+        func closeInsideTheHole(_ arrived: Departure) {
+            var y = arrived.y
+            // Arrived down the wall (the strand thinning up toward the bezel),
+            // turn the corner round rather than square: going on down the
+            // wall and in along a foot, never deeper than the hole, so it
+            // all stays under the housing on the display. Square, a capture
+            // showed a block with a flat side and a sharp corner cut off
+            // beside the bar.
+            // Grown in from nothing as it climbs the wall past the hole's own
+            // corner, so it never appears in a frame.
+            let turn = max(0, min(r, n.holeDepth - r - y, (y - top) / 2))
+            if arrived.s > -0.5, turn > 0.001 {
+                path.addArc(tangent1End: at(arrived.s, y + turn),
+                            tangent2End: at(inside, y + turn), radius: turn)
+                y += turn
+            }
+            path.addLine(to: at(inside, y))
+            let rr = max(0, min(r, (y - top) / 2))
+            if rr > 0.5 {
+                let far = inside - 2 * rr
+                path.addArc(tangent1End: at(far, y), tangent2End: at(far, top), radius: rr)
+                path.addLine(to: at(far, top))
+            }
+            path.closeSubpath()
+        }
 
         // **Its end in past the wall**, the strand stays, still touching: from
         // the hole's foot at the wall to the bar's foot as far out as a flare
@@ -1049,8 +1128,7 @@ struct GooNeck: Shape {
                        at: place)
             Self.curve(&path, from: Departure(s: m.s, y: m.y, ds: -m.ds, dy: -m.dy),
                        to: Departure(s: h.s, y: h.y, ds: -h.ds, dy: -h.dy), at: place)
-            path.addLine(to: at(inside, h.y))
-            path.closeSubpath()
+            closeInsideTheHole(h)
             return path
         }
 
@@ -1070,8 +1148,7 @@ struct GooNeck: Shape {
         path.addLine(to: at(mh, 0))
         Self.curve(&path, from: Departure(s: mh, y: 0, ds: -1, dy: 0),
                    to: Departure(s: h.s, y: h.y, ds: -h.ds, dy: -h.dy), at: place)
-        path.addLine(to: at(inside, h.y))
-        path.closeSubpath()
+        closeInsideTheHole(h)
 
         path.move(to: at(mb, top))
         path.addLine(to: at(beyond, top))
@@ -1081,4 +1158,9 @@ struct GooNeck: Shape {
         path.closeSubpath()
         return path
     }
+}
+
+private struct MergedSpanKey: Equatable {
+    let lead: CGFloat
+    let length: CGFloat
 }

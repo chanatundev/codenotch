@@ -7,17 +7,18 @@ enum NotchLayout {
     /// The depth the design frame fixes: a 44pt ring with an even margin
     /// either side of it.
     static let sideBodyDepth = Design.px(186)
-    /// Space between the menu-bar/notch band and Top's expanded strip.
-    static let topExpansionGap = Design.px(28)
 
     /// How deep the notch is, which is **not** the same on every edge.
     ///
     /// Turning the stack is more than a rotation. The percent label sits below
-    /// its ring, so Side spends the stack's *length* — the ring leads the cell
-    /// and the label follows it down. Horizontal Top and Bottom rows fit the
-    /// full cell into the notch's deeper body.
+    /// its ring, so on a side edge it spends the stack's *length* — the ring
+    /// leads the cell and the label follows it down. Turn the stack horizontal
+    /// and the label has nowhere to go but into the notch's *depth*, and 70pt
+    /// no longer fits a ring, a gap and a line of type. So a horizontal notch
+    /// is deeper, and it keeps the frame's margin around the ring to stay
+    /// recognisably the same object.
     static func bodyDepth(for edge: NotchEdge) -> CGFloat {
-        edge.stackIsVertical ? sideBodyDepth : 2 * sideRingMargin + cellExtent
+        edge.isVertical ? sideBodyDepth : 2 * sideRingMargin + cellExtent
     }
 
     /// Clear space between the ring and the bezel, from the design frame.
@@ -249,16 +250,23 @@ enum NotchLayout {
         return ceil(font.ascender - font.descender + font.leading)
     }()
 
-    static let cardTitleLineHeight: CGFloat = lineHeight(
-        NSFont.systemFont(ofSize: Design.fontSize(capPixels: 26), weight: .semibold)
-    )
+    static func cardTitleLineHeight(scale: CGFloat = 1.0) -> CGFloat {
+        lineHeight(NSFont.systemFont(ofSize: Typography.fontSize(capPixels: 26, scale: scale), weight: .semibold))
+    }
+    static let cardTitleLineHeight: CGFloat = cardTitleLineHeight(scale: 1.0)
+
     /// The card's body face. Held rather than rebuilt at each use: the line
     /// height below and the wrap measurement in `bodyTextHeight` have to be
     /// measuring the same font, or the budget and the text disagree.
-    static let cardBodyFont = NSFont.systemFont(
-        ofSize: Design.fontSize(capPixels: 18), weight: .regular
-    )
-    static let cardBodyLineHeight: CGFloat = lineHeight(cardBodyFont)
+    static func cardBodyFont(scale: CGFloat = 1.0) -> NSFont {
+        NSFont.systemFont(ofSize: Typography.fontSize(capPixels: 18, scale: scale), weight: .regular)
+    }
+    static let cardBodyFont = cardBodyFont(scale: 1.0)
+
+    static func cardBodyLineHeight(scale: CGFloat = 1.0) -> CGFloat {
+        lineHeight(cardBodyFont(scale: scale))
+    }
+    static let cardBodyLineHeight: CGFloat = cardBodyLineHeight(scale: 1.0)
 
     /// How wide a line of body text is inside the card.
     static var cardTextWidth: CGFloat { cardWidth - 2 * cardPadding }
@@ -280,15 +288,17 @@ enum NotchLayout {
     /// the default and the only one the panel geometry is solved against; the
     /// Detail panel passes its own, so a name that fits one line there is not
     /// given two lines of room.
-    static func bodyTextHeight(_ text: String, width: CGFloat = cardTextWidth) -> CGFloat {
-        guard !text.isEmpty else { return cardBodyLineHeight }
+    static func bodyTextHeight(_ text: String, width: CGFloat = cardTextWidth, scale: CGFloat = 1.0) -> CGFloat {
+        let baseLineHeight = cardBodyLineHeight(scale: scale)
+        guard !text.isEmpty else { return baseLineHeight }
+        let font = cardBodyFont(scale: scale)
         let bounds = (text as NSString).boundingRect(
             with: CGSize(width: width, height: .greatestFiniteMagnitude),
             options: [.usesLineFragmentOrigin, .usesFontLeading],
-            attributes: [.font: cardBodyFont]
+            attributes: [.font: font]
         )
-        let lines = max(1, Int((bounds.height / cardBodyLineHeight).rounded(.up)))
-        return CGFloat(lines) * cardBodyLineHeight
+        let lines = max(1, Int((bounds.height / baseLineHeight).rounded(.up)))
+        return CGFloat(lines) * baseLineHeight
     }
 
     /// Whether a label and the value opposite it both fit on one row of
@@ -326,11 +336,14 @@ enum NotchLayout {
 
     /// What one cell claims along the stack.
     ///
-    /// Down a Side stack, the ring *and the label underneath it* both claim
-    /// space on this axis. In a horizontal row the label uses notch depth, so
-    /// the cell claims only the ring's width.
+    /// Down a side edge, the ring *and the label underneath it*: both are on
+    /// this axis. Across a horizontal one the label has moved into the depth,
+    /// so the cell is the ring alone. Giving the horizontal case the vertical
+    /// figure leaves 27pt of nothing between every pair of rings, on top of the
+    /// spacing the frame already puts there — which is what made the top and
+    /// bottom bars read as far too spread out.
     static func cellAlong(for edge: NotchEdge) -> CGFloat {
-        edge.stackIsVertical ? cellExtent : ringDiameter
+        edge.isVertical ? cellExtent : ringDiameter
     }
 
     /// Ring centre to ring centre.
@@ -340,23 +353,23 @@ enum NotchLayout {
 
     /// Padding at the start and the end of the stack.
     ///
-    /// Down a Side stack these are the frame's own two numbers, and they
-    /// should stay different: `padTop` measures the body's top to the first *ring*,
+    /// Down a side edge these are the frame's own two numbers, and they should
+    /// stay different: `padTop` measures the body's top to the first *ring*,
     /// `padBottom` measures the last *label* to the body's foot. They pad
     /// different things, so they are not the same size.
     ///
-    /// Across a horizontal layout the label has moved off this axis and both ends
+    /// Across a horizontal edge the label has moved off this axis and both ends
     /// are padding the same thing — a cell. Carrying the difference over there
     /// only pushes the stack off centre: with four rings it reads as a slightly
     /// heavy left end, and with one it is a ring visibly not in the middle of
     /// its own notch. So the two become one number, their mean, which leaves
     /// the bar exactly as long as it would have been.
     static func padStart(for edge: NotchEdge) -> CGFloat {
-        edge.stackIsVertical ? padTop : (padTop + padBottom) / 2
+        edge.isVertical ? padTop : (padTop + padBottom) / 2
     }
 
     static func padEnd(for edge: NotchEdge) -> CGFloat {
-        edge.stackIsVertical ? padBottom : (padTop + padBottom) / 2
+        edge.isVertical ? padBottom : (padTop + padBottom) / 2
     }
 
     /// Distance from the start of the whole shape to cell `index`'s ring centre.
@@ -438,15 +451,18 @@ enum NotchLayout {
                            localLedgerRows: Int = 0,
                            compactRowCount: Int = 0,
                            showsDeepSeekPricing: Bool = true,
-                           costRows: Int = 0) -> CGFloat {
-        let header = max(glyphSize, cardTitleLineHeight)
-            + (hasPlan ? cardBodyLineHeight : 0)
+                           costRows: Int = 0,
+                           typographyScale: CGFloat = 1.0) -> CGFloat {
+        let bodyLine = cardBodyLineHeight(scale: typographyScale)
+        let titleLine = cardTitleLineHeight(scale: typographyScale)
+        let header = max(glyphSize, titleLine)
+            + (hasPlan ? bodyLine : 0)
         var height = 2 * cardPadding + header
 
         // The blocked line sits under the header, above everything else — it
         // is the reading that stops you working, so it leads.
         if let blockMessage {
-            height += headerToBlock + bodyTextHeight(blockMessage)
+            height += headerToBlock + bodyTextHeight(blockMessage, scale: typographyScale)
         }
 
         if let localModelName {
@@ -455,28 +471,28 @@ enum NotchLayout {
             // ledger lines.
             let rows: CGFloat = (showsLocalPerformance ? 7 : 4) + CGFloat(max(0, localLedgerRows))
             height += headerToBlock + modelNameHeight(localModelName)
-                + blockSpacing + rows * cardBodyLineHeight + (rows - 1) * sessionRowGap
+                + blockSpacing + rows * bodyLine + (rows - 1) * sessionRowGap
         } else if windowCount > 0 {
             let moneyCount = min(max(0, moneyWindowCount), windowCount)
             let fullCount = windowCount - compactRowCount - moneyCount
             // A full window row: label + bar + summary.
-            let fullBlock = 2 * cardBodyLineHeight + labelToBar + barHeight + barToUsed
-            let moneyBlock = cardBodyLineHeight + labelToBar + moneyBarHeight
-                + moneyBarToStats + 2 * cardBodyLineHeight + moneyStatGap
+            let fullBlock = 2 * bodyLine + labelToBar + barHeight + barToUsed
+            let moneyBlock = bodyLine + labelToBar + moneyBarHeight
+                + moneyBarToStats + 2 * bodyLine + moneyStatGap
             // A compact (count-only) row: a single SplitRow line.
-            let compactBlock = cardBodyLineHeight
+            let compactBlock = bodyLine
             height += headerToBlock
                 + CGFloat(fullCount) * fullBlock
                 + CGFloat(moneyCount) * moneyBlock
                 // A balance with a period adds its reset line under the stats,
                 // and its forecast once there is one.
                 + CGFloat(min(max(0, moneyResetCount), moneyCount)
-                          + min(max(0, moneyProjectionCount), moneyCount)) * (moneyStatGap + cardBodyLineHeight)
+                          + min(max(0, moneyProjectionCount), moneyCount)) * (moneyStatGap + bodyLine)
                 + CGFloat(compactRowCount) * compactBlock
                 + CGFloat(windowCount - 1) * blockSpacing
             if groupCount > 0 {
                 // Each group adds a title line, spacing (12), and 16px vertical padding inside the box
-                let groupExtra = cardBodyLineHeight + Design.px(12) + 2 * Design.px(16)
+                let groupExtra = bodyLine + Design.px(12) + 2 * Design.px(16)
                 height += CGFloat(groupCount) * groupExtra
 
                 if groupCount > 1 {
@@ -489,17 +505,17 @@ enum NotchLayout {
             }
         } else {
             // The status message, at whatever height it actually wraps to.
-            height += headerToBlock + bodyTextHeight(statusMessage ?? "")
+            height += headerToBlock + bodyTextHeight(statusMessage ?? "", scale: typographyScale)
         }
 
         if hasResetCredits {
-            height += codexUsageTop + hairline + codexResetCreditsHeight
+            height += codexUsageTop + hairline + (blockSpacing + 3 * bodyLine + 2 * codexUsageRowGap)
         }
 
         // "What used it": a line of range tabs, then one line per project.
         if costRows > 0 {
-            height += blockSpacing + cardBodyLineHeight
-                + CGFloat(costRows) * (cardBodyLineHeight + sessionRowGap)
+            height += blockSpacing + bodyLine
+                + CGFloat(costRows) * (bodyLine + sessionRowGap)
         }
 
         height += usageDetailHeight(usageDetailGroupCount,
@@ -509,20 +525,20 @@ enum NotchLayout {
             height += codexUsageTop + hairline + blockSpacing
                 + codexMetricTop + codexMetricHeight + codexMetricBottom
                 + hairline
-                + 2 * cardBodyLineHeight
+                + 2 * bodyLine
                 + codexUsageRowGap
                 + codexChartTop + codexChartHeight
         }
 
         if sessionCount > 0 {
             let shown = min(sessionCount, max(0, sessionCap))
-            let row = 2 * cardBodyLineHeight + sessionRowGap
+            let row = 2 * bodyLine + sessionRowGap
             height += blockSpacing + hairline + blockSpacing
                 + CGFloat(shown) * row
                 + CGFloat(max(0, shown - 1)) * blockSpacing
             // The "and N more" line, which only exists when something is hidden.
             if sessionCount > shown {
-                height += blockSpacing + cardBodyLineHeight
+                height += blockSpacing + bodyLine
             }
         }
         return height
@@ -557,7 +573,7 @@ enum NotchLayout {
     static func slack(for edge: NotchEdge,
                       maxCardHeight: CGFloat = defaultMaxCardHeight,
                       notchScale: CGFloat = 1) -> CGFloat {
-        edge.stackIsVertical
+        edge.isVertical
             ? max(endSlack * notchScale, maxCardHeight / 2 + cardCorner)
             : max(endSlack * notchScale, cardWidth / 2 + cardCorner)
     }
@@ -639,6 +655,6 @@ enum NotchLayout {
         // Beside a side edge's notch the update card has to fit too, and it is
         // wider than a tooltip: held to the tooltip's width, the window cut
         // its far side off.
-        (edge.stackIsVertical ? max(cardWidth, updateCardWidth) : maxCardHeight) + tailLength + tailGap
+        (edge.isVertical ? max(cardWidth, updateCardWidth) : maxCardHeight) + tailLength + tailGap
     }
 }

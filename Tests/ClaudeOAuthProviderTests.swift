@@ -339,6 +339,22 @@ final class ClaudeOAuthProviderTests: XCTestCase {
         XCTAssertEqual(StubEndpoint.requestCount, 0, "the endpoint was called even though the CLI answered")
     }
 
+    /// #519: a plan with no five-hour window. Its weekly-only answer is the
+    /// reading, not a reason to ask an endpoint that was answering it with
+    /// 429s, so the weekly ring keeps moving.
+    func testAWeeklyOnlyCLIAnswerIsTheReading() async throws {
+        StubEndpoint.reset([.init(status: 429)])
+        let source = CredentialSource(readable: true)
+        let provider = makeProvider(source: source, cli: Self.cli(answering: Self.cliWeeklyOnlyUsage))
+
+        let snapshot = try await provider.fetchSnapshot()
+
+        XCTAssertEqual(snapshot.windows.map(\.id), ["weekly_all", "weekly_fable"])
+        XCTAssertEqual(snapshot.weeklyLimitWindow?.usedFraction, 0.15)
+        XCTAssertEqual(source.reads, 0, "a weekly-only answer still fell back to the keychain")
+        XCTAssertEqual(StubEndpoint.requestCount, 0, "a weekly-only answer still fell back to the endpoint")
+    }
+
     /// A CLI that cannot answer is a reason to ask the endpoint, never a reason
     /// to fail the refresh — otherwise installing Claude Code and signing out
     /// of it would take the ring down on a machine whose token is fine.
@@ -433,6 +449,39 @@ final class ClaudeOAuthProviderTests: XCTestCase {
         XCTAssertEqual(second.usedFraction, 0.38)
         XCTAssertEqual(source.reads, 1, "the second tick should have used CLI instead of reading keychain")
         XCTAssertEqual(spawns.value, 2)
+    }
+
+    /// #95: Repeated bad responses (such as Claude Code 2.1.266 omitting limit lines)
+    /// retry once immediately, but engage the 5-minute throttle after consecutive failures
+    /// to avoid spawning a Node subprocess on every tick indefinitely.
+    func testRepeatedCLIBadResponsesThrottleSubsequentSpawns() async throws {
+        StubEndpoint.reset(Array(repeating: .init(status: 200, body: Self.usagePayload), count: 3))
+        let source = CredentialSource(readable: true)
+        let spawns = Counter()
+        let provider = makeProvider(source: source,
+                                    cli: Self.cli {
+                                        spawns.increment()
+                                        return """
+                                        Total cost:            $0.0000
+                                        Total duration (API):  0s
+                                        Total duration (wall): 2s
+                                        Total code changes:    0 lines added, 0 lines removed
+                                        Usage:                 0 input, 0 output, 0 cache read, 0 cache write
+                                        """
+                                    })
+
+        // Tick 1: first failure, falls back to token path.
+        _ = try await provider.fetchSnapshot()
+        XCTAssertEqual(spawns.value, 1)
+
+        // Tick 2: retries immediately to allow recovery from a transient blip, fails again.
+        _ = try await provider.fetchSnapshot()
+        XCTAssertEqual(spawns.value, 2)
+
+        // Tick 3: consecutive failure detected, throttled for cliRefreshInterval.
+        _ = try await provider.fetchSnapshot()
+        XCTAssertEqual(spawns.value, 2, "a repeatedly failing CLI was spawned on tick 3 instead of being throttled")
+        XCTAssertEqual(StubEndpoint.requestCount, 3, "fallback to endpoint occurred on each tick")
     }
 
     /// When Desktop cache is stale and CLI is available, usage must be read via
@@ -796,6 +845,15 @@ final class ClaudeOAuthProviderTests: XCTestCase {
         return """
         Current session: 38% used · resets \(jakarta(now.addingTimeInterval(3 * 3600))) (Asia/Jakarta)
         Current week (all models): 4% used · resets \(jakarta(now.addingTimeInterval(6 * 86_400))) (Asia/Jakarta)
+        """
+    }
+
+    /// What a plan without a five-hour window prints (#519): the weeks only.
+    private static var cliWeeklyOnlyUsage: String {
+        let reset = jakarta(Date().addingTimeInterval(6 * 86_400))
+        return """
+        Current week (all models): 15% used · resets \(reset) (Asia/Jakarta)
+        Current week (Fable): 0% used · resets \(reset) (Asia/Jakarta)
         """
     }
 

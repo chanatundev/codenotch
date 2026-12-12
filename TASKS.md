@@ -71,7 +71,7 @@ Design spec in [`docs/specs/2026-08-28-usage-notch-design.md`](docs/specs/2026-0
 - [x] **Cursor** via the same route, pinned by `CursorUsageTests`
 - [x] Cursor's glyph, flattened from its own SVG rather than traced from the
       design frame — exact at any size. See "Flattening an SVG" below
-- [ ] `ManualProvider` — user-declared limits, app-side counter
+- [x] `ManualProvider` — user-declared limits, app-side counter
 - [x] Refresh on a timer and on wake — 60s while a session is running, 5 min when
       nothing is. Usage cannot move while nothing is using it, so polling hard
       through a quiet afternoon only spends rate-limit budget
@@ -621,7 +621,7 @@ and the tooltip header is dated.
       contributes one per `~/.claude-<slug>` — so anything the stored order has
       never seen is appended rather than dropped, and an id whose directory is
       gone keeps its place instead of being pruned
-- [ ] Plan ceilings, auto-hide
+- [x] Plan ceilings, auto-hide
 
 ### Accounts in settings
 
@@ -856,7 +856,7 @@ hundredths of a point wide; that is a fact about arcs, not a bug.
 
 ## M6 — Polish
 - [x] Threshold notifications (80% / 100%), per-provider mute (`ThresholdNotifier`)
-- [ ] Auto-hide: never / on fullscreen / on overlap
+- [x] Auto-hide: never / on fullscreen / on overlap
 - [x] Multi-display follow + unplug handling (`NotchFleet`)
 - [x] Reduced-motion / reduced-transparency — `NotchMotion` respects reduce-motion, and reduced transparency is handled across settings and notch surfaces
 - [ ] App icon, final name, README screenshots
@@ -1828,6 +1828,41 @@ VoiceOver text keep the true number. Pinned by
 `testASmallContextStillReadsAsAnArc` and `testTheMinimumArcIsLongerThanItsCaps`
 in `NotchLayoutTests`.
 
+## The pace tick
+
+### An edge, not a different ink
+
+With "Show usage pace" on, a tick on each bar and ring marks where the fill
+would be if the window were being spent evenly. It is drawn in the text ink,
+white in dark and black in light, and white all but vanishes on the light
+fills: about 1.1:1 on the watch yellow (#F2FF00), 1.3:1 on the ample green
+and 1.1:1 on the off-white accent.
+
+The tick keeps that ink and carries an edge of the opposite one (`PaceTick`,
+`Palette.paceTickEdge`). Over a fill the edge is what reads; on the card's own
+background it melts in and the tick's ends carry the contrast. It was picked
+from five versions, viewed in every surface style, both appearances, Reduce
+transparency and the menu-bar card. The tick as it was, the layout fix alone
+and a longer tick were all faint on yellow. A tick that turns black over light
+fills changes colour as it moves, and its black ends vanish on a black card.
+Nothing changes with the option off, which is the default.
+
+On a bar the edge is 1pt, and the tick overhangs the 4pt bar by 2pt above and
+below. It is an overlay on the bar rather than part of the bar's `ZStack`:
+inside it, the tick set the stack's height and the bar grew to 6pt instead of
+the tick sticking out.
+
+On a ring the edge is half a point, and the main ring's tick, edge included,
+spans the track and no more. A full point made the weekly tick wider than its
+ring and reached into the glyph's box on the inside ring. With the outside
+weekly ring, an overhanging tick also ran into the weekly one whenever both
+windows stood at the same point of their cycles, and the two read as one mark.
+Pinned by `testPaceMarkerOverhangsABarThatKeepsItsHeight` and the other
+`PaceMarkerRenderTests`,
+`testTheWeeklyPaceTickStaysWithinTheWeeklyRingsClearances` and
+`testAlignedPaceTicksStayApartWithTheOutsideWeeklyRing` in `NotchLayoutTests`,
+and `PaletteAppearanceTests`.
+
 ## How current the numbers are
 
 ### A fetch every thirty seconds served from a half-hour-old file
@@ -1944,7 +1979,7 @@ nevertheless stale:
 - [ ] Final app name (`Codenotch` is a placeholder)
 - [x] ~~Which service is the third glyph in the mockup?~~ Perplexity — its mark,
       traced off the frame, matches. Wired up as `ProviderGlyph.third`.
-- [ ] Plan ceilings: configured by hand, or inferred from observed peak usage?
+- [x] Plan ceilings: hybrid approach — auto-inferred from observed peak usage with manual override in Settings.
 - [x] ~~Are web-session adapters (ChatGPT et al.) in scope for v1, accepting the fragility?~~
       Decided: **Out of scope.** Scraping ChatGPT web sessions or building a WKWebView
       adapter is rejected due to Cloudflare/Turnstile bot defenses, rapid token churn,

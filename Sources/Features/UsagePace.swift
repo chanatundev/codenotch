@@ -1,23 +1,12 @@
 import Foundation
 
-struct UsagePace: Equatable {
-    /// Used quota minus elapsed time, expressed in percentage points of total quota.
+struct UsagePace {
+    /// Used quota minus elapsed time, expressed in percentage points.
     ///
     /// Positive is a deficit (burning too fast, runs out early); negative is
     /// held in reserve. `burnPoints` flips the sign, so the reserve that is
     /// about to expire unused reads positive for the burn-deficit sort.
     let percentagePoints: Double
-
-    /// Relative pace delta: ((Actual - Expected) / Expected) * 100%.
-    ///
-    /// Positive is ahead of pace (burning faster than expected rate);
-    /// negative is behind pace (burning slower than expected rate).
-    let relativePercentage: Double
-
-    init(percentagePoints: Double, relativePercentage: Double? = nil) {
-        self.percentagePoints = percentagePoints
-        self.relativePercentage = relativePercentage ?? percentagePoints
-    }
 
     var isDeficit: Bool { percentagePoints > 0 }
 
@@ -28,136 +17,16 @@ struct UsagePace: Equatable {
 
     var isBurnUrgent: Bool { burnPoints > 0 }
 
-    enum Evaluation: Equatable {
-        case onPace
-        case ahead(points: Double)
-        case behind(points: Double)
-
-        var isAhead: Bool {
-            if case .ahead = self { return true }
-            return false
-        }
-
-        var isBehind: Bool {
-            if case .behind = self { return true }
-            return false
-        }
-
-        var isOnPace: Bool { self == .onPace }
-    }
-
-    /// Evaluates the relative pace against the cycle.
-    ///
-    /// If the delta is small enough (magnitude < 0.1, or rounded to zero tenths),
-    /// it is `.onPace`. Otherwise positive relativePercentage is `.ahead` (burning
-    /// faster than expected rate) and negative is `.behind` (burning slower).
-    func evaluate(threshold: Double = 0.1) -> Evaluation {
-        let magnitude = abs(relativePercentage)
+    var summary: String {
+        let magnitude = abs(percentagePoints)
         let rounded = (magnitude * 10).rounded() / 10
-        if rounded == 0 || magnitude < threshold {
-            return .onPace
-        }
-        return relativePercentage > 0
-            ? .ahead(points: relativePercentage)
-            : .behind(points: -relativePercentage)
-    }
-
-    var formattedPoints: String {
-        formattedValue(abs(percentagePoints))
-    }
-
-    var formattedRelative: String {
-        formattedValue(abs(relativePercentage))
-    }
-
-    var formattedMagnitude: String {
-        formattedRelative
-    }
-
-    private func formattedValue(_ magnitude: Double) -> String {
-        let rounded = (magnitude * 10).rounded() / 10
-        return rounded == 0 && magnitude > 0
+        let value = rounded == 0 && magnitude > 0
             ? "<0.1"
             : String(format: "%.1f", locale: Locale(identifier: "en_US_POSIX"), rounded)
                 .replacingOccurrences(of: ".0", with: "")
-    }
-
-    var summary: String {
-        summary(behindAhead: false)
-    }
-
-    func summary(behindAhead: Bool) -> String {
-        if behindAhead {
-            switch evaluate() {
-            case .onPace:
-                return L10n.t("On pace")
-            case .ahead:
-                return L10n.t("\(formattedRelative)% ahead of pace")
-            case .behind:
-                return L10n.t("\(formattedRelative)% behind pace")
-            }
-        } else {
-            return isDeficit
-                ? L10n.t("\(formattedPoints)% deficit")
-                : L10n.t("\(formattedPoints)% reserved")
-        }
-    }
-}
-
-typealias PaceEvaluation = UsagePace.Evaluation
-
-/// The colour band for the notch's split pace glow. A positive delta means
-/// quota is being spent faster than time is passing; a negative one means it
-/// is being held in reserve.
-enum UsagePaceBand: Equatable {
-    case deeplyAhead
-    case slightlyAhead
-    case slightlyBehind
-    case deeplyBehind
-
-    static func band(for pace: UsagePace) -> UsagePaceBand {
-        let delta = pace.percentagePoints
-        if delta > 15 { return .deeplyAhead }
-        if delta > 0 { return .slightlyAhead }
-        if delta >= -15 { return .slightlyBehind }
-        return .deeplyBehind
-    }
-}
-
-struct UsagePaceIndicator: Equatable {
-    let pace: UsagePace
-
-    var band: UsagePaceBand { UsagePaceBand.band(for: pace) }
-}
-
-/// Pace indicators for every provider cell with a timed reading for a window.
-struct UsagePaceIndicators: Equatable {
-    let fiveHourBySnapshotID: [String: UsagePaceIndicator]
-    let weeklyBySnapshotID: [String: UsagePaceIndicator]
-    let primaryRingBySnapshotID: [String: UsagePaceIndicator]
-    let weeklyRingBySnapshotID: [String: UsagePaceIndicator]
-
-    static func make(from snapshots: [ProviderSnapshot], now: Date) -> UsagePaceIndicators {
-        UsagePaceIndicators(
-            fiveHourBySnapshotID: indicators(in: snapshots, now: now) { $0.fiveHourWindow },
-            weeklyBySnapshotID: indicators(in: snapshots, now: now) { $0.weeklyLimitWindow },
-            primaryRingBySnapshotID: indicators(in: snapshots, now: now) { $0.headline },
-            weeklyRingBySnapshotID: indicators(in: snapshots, now: now) { $0.weeklyWindow }
-        )
-    }
-
-    private static func indicators(
-        in snapshots: [ProviderSnapshot],
-        now: Date,
-        window: (ProviderSnapshot) -> LimitWindow?
-    ) -> [String: UsagePaceIndicator] {
-        var result: [String: UsagePaceIndicator] = [:]
-        for snapshot in snapshots {
-            guard snapshot.kind == .usage,
-                  let pace = window(snapshot)?.usagePace(now: now) else { continue }
-            result[snapshot.id] = UsagePaceIndicator(pace: pace)
-        }
-        return result
+        return isDeficit
+            ? L10n.t("\(value)% deficit")
+            : L10n.t("\(value)% reserved")
     }
 }
 
@@ -188,18 +57,8 @@ extension LimitWindow {
               let elapsedFraction = elapsedFraction(now: now) else { return nil }
         // Once the allowance is exhausted there is no negative quota to account for.
         let spentFraction = min(usedFraction, 1)
-        let points = (spentFraction - elapsedFraction) * 100
-
-        let relative: Double
-        if elapsedFraction > 0 {
-            relative = ((spentFraction - elapsedFraction) / elapsedFraction) * 100
-        } else {
-            relative = spentFraction > 0 ? 100 : 0
-        }
-
         return UsagePace(
-            percentagePoints: points,
-            relativePercentage: relative
+            percentagePoints: (spentFraction - elapsedFraction) * 100
         )
     }
 
@@ -213,14 +72,21 @@ extension LimitWindow {
 }
 
 extension ProviderSnapshot {
-    /// The most urgent burn deficit across every timed window, in points.
+    /// The burn deficit of the window leading the ring, in points.
     ///
-    /// The max, not the headline: a weekly allowance expiring in 23h is
-    /// urgent even where the 5-hour session beside it is comfortable, and
-    /// sorting by the headline alone would bury it. Nil when no window
-    /// carries a clock — nothing timed, nothing to burn down.
-    func maxBurnDeficit(now: Date) -> Double? {
-        windows.compactMap { $0.burnDeficitPoints(now: now) }.max()
+    /// The headline's figure, not the max across windows: the lead is the
+    /// user's main percentage — the weekly limit where that is switched
+    /// on, the 5-hour (or primary) window otherwise — so a weekly-led
+    /// ring orders by its weekly deficit and a session-led one by its
+    /// session deficit, exactly as most-remaining reads the same lead.
+    /// Taking the max let the window the user did not choose decide the
+    /// order: a comfortable 5-hour number on the ring, ranked by a week
+    /// they had deliberately put second. Nil when the leading window
+    /// carries no clock — nothing timed, nothing to burn down. Claude's
+    /// daily pace ring is that case: it *is* a pace, with no cycle of its
+    /// own to measure against.
+    func headlineBurnDeficit(now: Date) -> Double? {
+        headline?.burnDeficitPoints(now: now)
     }
 }
 

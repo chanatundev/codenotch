@@ -51,57 +51,6 @@ final class UsagePaceTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(pace()).summary, "0% reserved")
     }
 
-    func testCalculatesBehindAndAheadOfPace() throws {
-        let deficit = try XCTUnwrap(pace(used: 0.98, remaining: 86400))
-        XCTAssertEqual(deficit.summary(behindAhead: true), "14.3% ahead of pace")
-
-        let reserved = try XCTUnwrap(pace(used: 0.27))
-        XCTAssertEqual(reserved.summary(behindAhead: true), "46% behind pace")
-
-        // 50% burned in 1 day of a 7-day cycle (expected ~14.3%) is 250% ahead of expected pace
-        let heavyEarlyBurn = try XCTUnwrap(pace(used: 0.50, remaining: 6 * 86400, duration: 7 * 86400))
-        XCTAssertEqual(heavyEarlyBurn.summary(behindAhead: true), "250% ahead of pace")
-
-        // Small enough percentage evaluates to "On pace"
-        XCTAssertEqual(try XCTUnwrap(pace(used: 0.5004)).summary(behindAhead: true), "On pace")
-        XCTAssertEqual(try XCTUnwrap(pace(used: 0.4996)).summary(behindAhead: true), "On pace")
-        XCTAssertEqual(try XCTUnwrap(pace()).summary(behindAhead: true), "On pace")
-    }
-
-    func testEvaluatesPace() throws {
-        let deficit = try XCTUnwrap(pace(used: 0.98, remaining: 86400))
-        let deficitEval = deficit.evaluate()
-        XCTAssertTrue(deficitEval.isAhead)
-        XCTAssertFalse(deficitEval.isBehind)
-        XCTAssertFalse(deficitEval.isOnPace)
-        if case .ahead(let points) = deficitEval {
-            XCTAssertEqual(points, 14.333333, accuracy: 0.00001)
-        } else {
-            XCTFail("Expected .ahead")
-        }
-
-        let reserved = try XCTUnwrap(pace(used: 0.27))
-        let reservedEval = reserved.evaluate()
-        XCTAssertFalse(reservedEval.isAhead)
-        XCTAssertTrue(reservedEval.isBehind)
-        XCTAssertFalse(reservedEval.isOnPace)
-        if case .behind(let points) = reservedEval {
-            XCTAssertEqual(points, 46.0, accuracy: 0.00001)
-        } else {
-            XCTFail("Expected .behind")
-        }
-
-        let onPaceExact = try XCTUnwrap(pace())
-        let onPaceEval = onPaceExact.evaluate()
-        XCTAssertTrue(onPaceEval.isOnPace)
-        XCTAssertFalse(onPaceEval.isAhead)
-        XCTAssertFalse(onPaceEval.isBehind)
-        XCTAssertEqual(onPaceEval, .onPace)
-
-        let onPaceSubTenth = try XCTUnwrap(pace(used: 0.5004))
-        XCTAssertEqual(onPaceSubTenth.evaluate(), .onPace)
-    }
-
     func testDurationCodingRemainsBackwardCompatible() throws {
         let original = LimitWindow(id: "w", label: "Weekly", usedFraction: 0.98,
                                    resetsAt: now.addingTimeInterval(86400), duration: 604800)
@@ -162,15 +111,6 @@ final class UsagePacePreferenceTests: XCTestCase {
         Preferences(defaults: defaults).showUsagePace = true
         XCTAssertTrue(Preferences(defaults: defaults).showUsagePace)
     }
-
-    func testBehindAheadPaceDefaultsOffAndSurvivesARelaunch() throws {
-        let name = "UsagePacePreferenceTests.\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
-        defer { defaults.removePersistentDomain(forName: name) }
-        XCTAssertFalse(Preferences(defaults: defaults).showBehindAheadPace)
-        Preferences(defaults: defaults).showBehindAheadPace = true
-        XCTAssertTrue(Preferences(defaults: defaults).showBehindAheadPace)
-    }
 }
 
 final class BurnDeficitTests: XCTestCase {
@@ -192,17 +132,38 @@ final class BurnDeficitTests: XCTestCase {
         XCTAssertGreaterThan(urgent, fresh)
     }
 
-    func testMaxBurnTakesTheMostUrgentWindow() throws {
+    func testHeadlineBurnTakesTheLeadingWindow() throws {
         let session = LimitWindow(id: "session", label: "Session", usedFraction: 0.1,
                                   resetsAt: now.addingTimeInterval(4 * 3600), duration: 5 * 3600)
         let weekly = LimitWindow(id: "weekly_all", label: "Weekly", usedFraction: 0.3,
                                  resetsAt: now.addingTimeInterval(23 * 3600), duration: week)
-        let snapshot = ProviderSnapshot(id: "p", displayName: "p", glyph: .claude,
-                                        fidelity: .official, status: .ok,
-                                        windows: [session, weekly],
-                                        headlineID: "session", weeklyID: "weekly_all")
-        let max = try XCTUnwrap(snapshot.maxBurnDeficit(now: now))
-        XCTAssertEqual(max, 56.3095, accuracy: 0.01)
+        // Led by the session, the burn is the session's 10 points, however
+        // urgent the week beside it is: the 5-hour window is the main
+        // percentage, so its deficit is the one that orders the rings.
+        let sessionLed = ProviderSnapshot(id: "p", displayName: "p", glyph: .claude,
+                                          fidelity: .official, status: .ok,
+                                          windows: [session, weekly],
+                                          headlineID: "session", weeklyID: "weekly_all")
+        XCTAssertEqual(try XCTUnwrap(sessionLed.headlineBurnDeficit(now: now)), 10, accuracy: 0.0001)
+        // The weekly limit as the main ring reads the week's ~56 instead.
+        let weeklyLed = ProviderSnapshot(id: "p", displayName: "p", glyph: .claude,
+                                         fidelity: .official, status: .ok,
+                                         windows: [session, weekly],
+                                         headlineID: "weekly_all", weeklyID: "session")
+        XCTAssertEqual(try XCTUnwrap(weeklyLed.headlineBurnDeficit(now: now)), 56.3095, accuracy: 0.01)
+    }
+
+    func testAClocklessHeadlineHasNoBurnEvenBesideATimedWeek() {
+        // No fallback to the other window: a leading window with no cycle
+        // has no deficit, so the timed week beside it cannot order the ring.
+        let snapshot = ProviderSnapshot(
+            id: "p", displayName: "p", glyph: .claude,
+            fidelity: .official, status: .ok,
+            windows: [LimitWindow(id: "session", label: "Session", usedFraction: 0.3),
+                      LimitWindow(id: "weekly_all", label: "Weekly", usedFraction: 0.3,
+                                  resetsAt: now.addingTimeInterval(23 * 3600), duration: week)],
+            headlineID: "session", weeklyID: "weekly_all")
+        XCTAssertNil(snapshot.headlineBurnDeficit(now: now))
     }
 
     func testNoClockMeansNoBurn() {
@@ -211,7 +172,7 @@ final class BurnDeficitTests: XCTestCase {
                                         fidelity: .official, status: .ok,
                                         windows: [LimitWindow(id: "w", label: "W", usedFraction: 0.3)],
                                         headlineID: "w")
-        XCTAssertNil(snapshot.maxBurnDeficit(now: now))
+        XCTAssertNil(snapshot.headlineBurnDeficit(now: now))
     }
 }
 
@@ -263,5 +224,13 @@ final class PaceMarkerTests: XCTestCase {
         XCTAssertEqual(paceMarkerX(position: 0.25, trackWidth: 536, markerWidth: 2), 133, accuracy: 1e-9)
         XCTAssertEqual(paceMarkerX(position: 0, trackWidth: 536, markerWidth: 2), 0, accuracy: 1e-9)
         XCTAssertEqual(paceMarkerX(position: 1, trackWidth: 536, markerWidth: 2), 534, accuracy: 1e-9)
+    }
+
+    func testRingMarkerAngleStartsAtTwelveOClockAndMovesClockwise() {
+        XCTAssertEqual(ringPaceMarkerAngle(position: 0), 0, accuracy: 1e-9)
+        XCTAssertEqual(ringPaceMarkerAngle(position: 0.25), 90, accuracy: 1e-9)
+        XCTAssertEqual(ringPaceMarkerAngle(position: 0.5), 180, accuracy: 1e-9)
+        XCTAssertEqual(ringPaceMarkerAngle(position: 0.75), 270, accuracy: 1e-9)
+        XCTAssertEqual(ringPaceMarkerAngle(position: 1.0), 360, accuracy: 1e-9)
     }
 }

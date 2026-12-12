@@ -10,6 +10,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var phoneLinkPairing: PhoneLinkPairing?
     var phoneLinkRegistry: PhoneLinkRegistry?
     private var activityCoordinator: ActivityCoordinator?
+    /// Codedock: the pill beside the Dock that types into a running Claude
+    /// Code session. Only while the preference is on.
+    private var dockChat: DockChatController?
+    private var codedockMonitors: [(ClaudeProfile, ClaudeSessionMonitor)] = []
+
+    /// Shows or takes away Codedock to match the preference, following the
+    /// Claude sessions the monitors currently watch.
+    @MainActor private func applyCodedock() {
+        guard !isRunningTests, preferences?.codedockEnabled == true, let fleet = notchFleet else {
+            dockChat?.close()
+            dockChat = nil
+            return
+        }
+        // The menu's model is fed every reading the notch is, so the pill
+        // draws the very ring the notch does.
+        if dockChat == nil { dockChat = DockChatController(usage: fleet.menuModel) }
+        dockChat?.watch(codedockMonitors.map { (profile: $0.0, monitor: $0.1) })
+    }
     private var piResponseMonitor: PiResponseMonitor?
     private var openCodeActivityBridge: OpenCodeActivityBridge?
     private var ollamaRelay: OllamaActivityRelay?
@@ -72,13 +90,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// The snapshots as the rings draw them: the vendor's own, with the weekly
-    /// window leading where that is switched on, and the daily pace laid over
-    /// that where it is. One place, so the notch and the phone agree on what a
+    /// window leading where that is switched on, the fullest limit over that
+    /// where it is, and the daily pace laid over both where it is. One place, so the notch and the phone agree on what a
     /// ring means. The menu bar and the alert watchers are deliberately fed the
     /// vendor's own order instead — see their sink.
-    static func drawn(_ snapshots: [ProviderSnapshot], weekly: Bool, paced: Bool)
+    static func drawn(_ snapshots: [ProviderSnapshot], weekly: Bool, paced: Bool,
+                      fullest: Bool)
     -> [ProviderSnapshot] {
-        DailyPace.apply(to: WeeklyHeadline.apply(to: snapshots, enabled: weekly), enabled: paced)
+        DailyPace.apply(
+            to: FullestHeadline.apply(
+                to: WeeklyHeadline.apply(to: snapshots, enabled: weekly),
+                enabled: fullest),
+            enabled: paced)
     }
 
     /// Every Claude Code configuration directory on this Mac — `~/.claude` and
@@ -89,12 +112,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let codexProfiles = CodexProfile.discover()
     private let antigravityProfiles = AntigravityProfile.discover()
     private let commandCodeProfiles = CommandCodeProfile.discover()
+    private let grokProfiles = GrokProfile.discover()
     /// Held as concrete providers, not just handed to the store: the token
     /// refresher needs to ask one of them how long its token has left, and the
     /// protocol has no business carrying that.
     private var claudeProviders: [ClaudeOAuthProvider] = []
     /// MiniMax Platform sign-in sheet. Not a UsageProvider — that is MiniMaxProvider.
     private var miniMaxWeb: WebSessionProvider?
+    private var manualProvider: ManualProvider?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Set here, not in the Info.plist: this call is applied at launch and
@@ -120,6 +145,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // notch would already have flashed on the default edge.
         let fleet = NotchFleet(scope: preferences.notchScope, edge: preferences.notchEdge)
         self.notchFleet = fleet
+        preferences.$codedockEnabled
+            .dropFirst()
+            .removeDuplicates()
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in self?.applyCodedock() }
+            .store(in: &cancellables)
 
         // `CODENOTCH_DEMO=1` puts the design frame's three providers and one
         // local model on screen with its numbers, for screenshots and for
@@ -144,6 +175,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // this app's own WKWebView. Unlike MiniMax's sheet below, its ring
             // *is* this adapter, so it belongs in `webProviders` — exactly once.
             let qianwen = WebSessionProvider(site: Sites.qianwen)
+            // MiMo's Token Plan is the same kind of provider: the plan's own
+            // gateway answers a `tp-` key only for inference, so the quota is
+            // read off the platform console with the browser session, exactly
+            // as QianwenAI's is — no usage API, a signed-in WebView.
+            let mimo = WebSessionProvider(site: Sites.mimo)
             let qoder = WebSessionProvider(site: Sites.qoder(region: preferences.qoderRegion))
             // MiniMax's ring is MiniMaxProvider. The sheet is the same kind of
             // WebView DeepSeek uses, but it must not join `webProviders`:
@@ -153,8 +189,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // Settings changes it, because the fetch URLs live on the site.
             let miniMaxWeb = WebSessionProvider(site: Sites.minimax(region: preferences.minimaxRegion))
             self.miniMaxWeb = miniMaxWeb
-            let webProviders: [WebSessionProvider] = [deepSeek, perplexity, qianwen, qoder]
-            fleet.signInItems = [deepSeek, miniMaxWeb, perplexity, qianwen, qoder].map { provider in
+            // DeepSeek's ring is DeepSeekProvider, which reads either this
+            // sign-in or an API key, so the WebView is not a ring of its own.
+            let webProviders: [WebSessionProvider] = [qianwen, mimo, qoder]
+            fleet.signInItems = [deepSeek, miniMaxWeb, qianwen, mimo, qoder].map { provider in
                 let name = provider.displayName
                 return (title: L10n.t("Sign in to \(name)…"),
                         action: { [weak provider] in provider?.presentSignIn() })
@@ -175,7 +213,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // signed-in address can collide with another profile's, and a lone
             // profile needs no name beyond "Claude" — only a caller holding
             // every profile can see either.
-            let claudeNames = ClaudeProfile.displayNames(for: claudeProfiles)
+            //
+            // Claude Desktop can be signed in to an account that has no
+            // profile here, and so no ring (#509). Then the lone ring is not
+            // the only account in use, and is named for its own.
+            let desktopOnly = ClaudeDesktopSessionIndex().untrackedAccounts(among: claudeProfiles)
+            if !desktopOnly.isEmpty {
+                Log.usage.info("claude desktop: \(desktopOnly.count, privacy: .public) account(s) with no profile, so no ring; `CLAUDE_CONFIG_DIR=~/.claude-<name> claude` adds one")
+            }
+            let claudeNames = ClaudeProfile.displayNames(for: claudeProfiles,
+                                                         anotherAccountInUse: !desktopOnly.isEmpty)
             let claudeProviders = claudeProfiles.map {
                 ClaudeOAuthProvider(profile: $0, displayName: claudeNames[$0.id])
             }
@@ -190,11 +237,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 + [CursorLocalProvider()]
                 + codexProfiles.map { CodexLocalProvider(profile: $0) }
                 + antigravityProfiles.map { AntigravityProvider(profile: $0) }
-                + [GLMProvider(), MiniMaxProvider(web: miniMaxWeb), GrokLocalProvider(), GrokBotProvider(),
-                   DevinLocalProvider(), GroqProvider(), MistralProvider(), OpenCodeProvider()]
+                + [GLMProvider(), MiniMaxProvider(web: miniMaxWeb), GrokBotProvider(), DevinLocalProvider(), OpenCodeProvider()]
+                + grokProfiles.map { GrokLocalProvider(profile: $0) }
                 + commandCodeProfiles.map { CommandCodeProvider(profile: $0) }
                 + [GitHubCopilotProvider(), KimiProvider(), KiroProvider(), AmpProvider(),
-                   ApifyProvider(), KiloProvider(), HiggsfieldProvider(),
+                   ApifyProvider(), KiloProvider(), HiggsfieldProvider(), KreaProvider(),
                    MuseLocalProvider(),
                    OllamaLocalProvider(endpoint: URL(string: preferences.ollamaEndpoint)!),
                    LMStudioLocalProvider(endpoint: URL(string: preferences.lmstudioEndpoint)!),
@@ -204,8 +251,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                    // re-reads the budget on every fetch, so a ceiling typed
                    // into Settings applies without a restart.
                    GeminiAPIProvider(budget: {
-                       Preferences.storedGeminiAPIMonthlyTokenBudget()
+                       Preferences.storedEffectiveCeiling(for: "gemini-api")
                    })]
+                + {
+                    let manual = ManualProvider(
+                        limitProvider: { Preferences.storedManualProviderLimit() },
+                        scheduleProvider: { Preferences.storedManualProviderSchedule() }
+                    )
+                    self.manualProvider = manual
+                    return [manual as UsageProvider]
+                }()
+                + [DeepSeekProvider(web: deepSeek)]
                 + webProviders
                 + customProviders
                 + remoteProviders
@@ -219,6 +275,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 // order for a frame and then visibly shuffles.
                 order: preferences.providerOrder
             )
+            self.manualProvider?.onChanged = { [weak store] in
+                Task { @MainActor in
+                    _ = store?.refresh(providerID: "manual")
+                }
+            }
             preferences.$customEndpoints
                 .map { endpoints in
                     endpoints.filter(\.isEnabled).map {
@@ -255,6 +316,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             qianwen.onAuthenticated = { [weak store] in
                 store?.providerAuthenticationChanged(providerID: "qianwenai")
+            }
+            mimo.onAuthenticated = { [weak store] in
+                store?.providerAuthenticationChanged(providerID: "mimo")
             }
             qoder.onAuthenticated = { [weak store] in
                 store?.providerAuthenticationChanged(providerID: "qoder")
@@ -410,7 +474,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                         PhoneLinkSnapshotBuilder.build(
                             snapshots: Self.drawn(store.snapshots,
                                                   weekly: preferences.weeklyHeadline,
-                                                  paced: preferences.claudeDailyPaceRing),
+                                                  paced: preferences.claudeDailyPaceRing,
+                                                  fullest: preferences.fullestLimitHeadline),
                             sessions: Array(fleet.sessions.values.flatMap { $0 }),
                             disconnected: store.disconnected,
                             order: preferences.providerOrder,
@@ -436,7 +501,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                         PhoneLinkSnapshotBuilder.build(
                             snapshots: Self.drawn(store.snapshots,
                                                   weekly: preferences.weeklyHeadline,
-                                                  paced: preferences.claudeDailyPaceRing),
+                                                  paced: preferences.claudeDailyPaceRing,
+                                                  fullest: preferences.fullestLimitHeadline),
                             sessions: Array(fleet.sessions.values.flatMap { $0 }),
                             disconnected: store.disconnected,
                             order: preferences.providerOrder,
@@ -557,6 +623,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             statusItem.clickAction = preferences.menuBarClickAction
             statusItem.autoOrders = preferences.ringOrder == .remaining
             statusItem.reading = preferences.menuBarReading
+            statusItem.visualMode = preferences.menuBarVisualMode
+            statusItem.watchLimit = preferences.watchLimit
+            statusItem.criticalLimit = preferences.criticalLimit
             statusItem.activityStyle = preferences.menuBarActivityStyle
 
             preferences.$appPresence
@@ -632,6 +701,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 .sink { [weak statusItem] in statusItem?.reading = $0 }
                 .store(in: &cancellables)
 
+            preferences.$menuBarVisualMode
+                .removeDuplicates()
+                .receive(on: DispatchQueue.main)
+                .sink { [weak statusItem] in statusItem?.visualMode = $0 }
+                .store(in: &cancellables)
+
             preferences.$menuBarActivityStyle
                 .removeDuplicates()
                 .receive(on: DispatchQueue.main)
@@ -643,9 +718,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 .sink { [weak fleet] in fleet?.apply($0) }
                 .store(in: &cancellables)
 
-            preferences.$foldsForFullScreen
+            preferences.$keepOpenWhileSessionActive
                 .receive(on: RunLoop.main)
-                .sink { [weak fleet] in fleet?.apply(foldsForFullScreen: $0) }
+                .sink { [weak fleet] in fleet?.apply(keepOpenWhileSessionActive: $0) }
+                .store(in: &cancellables)
+
+            preferences.$autoHideMode
+                .receive(on: RunLoop.main)
+                .sink { [weak fleet] in fleet?.apply(autoHideMode: $0) }
                 .store(in: &cancellables)
 
             preferences.$deepSeekPricingEnabled
@@ -656,6 +736,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             preferences.$deepSeekPricingSchedule
                 .receive(on: RunLoop.main)
                 .sink { [weak fleet] in fleet?.apply(deepSeekPricingSchedule: $0) }
+                .store(in: &cancellables)
+
+            preferences.$deepSeekDisplayMode
+                .dropFirst()
+                .removeDuplicates()
+                .receive(on: RunLoop.main)
+                .sink { [weak store] _ in
+                    store?.refresh(providerID: "deepseek")
+                }
                 .store(in: &cancellables)
 
             preferences.$qoderRegion
@@ -681,6 +770,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     let active = enabled && schedule.offPeakOnChineseHolidays
                         && (preferences?.isConnected("deepseek") ?? false)
                     ChineseHolidays.shared.setActive(active)
+                }
+                .store(in: &cancellables)
+
+            // The sign-in and a key can be different accounts, so the old
+            // source's reading is discarded rather than shown under the new one.
+            preferences.$deepSeekSource
+                .dropFirst()
+                .removeDuplicates()
+                .receive(on: RunLoop.main)
+                .sink { [weak store] _ in
+                    store?.providerContextChanged(providerID: "deepseek") {}
                 }
                 .store(in: &cancellables)
 
@@ -782,8 +882,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             preferences.$watchLimit
                 .combineLatest(preferences.$criticalLimit)
                 .receive(on: RunLoop.main)
-                .sink { [weak fleet] watch, critical in
+                .sink { [weak fleet, weak statusItem] watch, critical in
                     fleet?.apply(watchLimit: watch, criticalLimit: critical)
+                    statusItem?.watchLimit = watch
+                    statusItem?.criticalLimit = critical
                 }
                 .store(in: &cancellables)
 
@@ -831,6 +933,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             preferences.$busyIndicatorStyle
                 .receive(on: RunLoop.main)
                 .sink { [weak fleet] in fleet?.apply(busyIndicatorStyle: $0) }
+                .store(in: &cancellables)
+
+            preferences.$fontSizeOption
+                .receive(on: RunLoop.main)
+                .sink { [weak fleet] in fleet?.apply(typographyScale: $0.scale) }
                 .store(in: &cancellables)
 
             Publishers.CombineLatest(preferences.$connectedProviders, preferences.$disabledModels)
@@ -888,11 +995,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 .sink { [weak store] _ in store?.refresh(providerID: "gemini-api") }
                 .store(in: &cancellables)
 
+            preferences.$planCeilingMode
+                .dropFirst()
+                .receive(on: RunLoop.main)
+                .sink { [weak store] _ in store?.refresh(providerID: "gemini-api") }
+                .store(in: &cancellables)
+
             // Limit crossings become notifications here rather than inside
             // the store: the store fetches, the notifier decides what is
             // worth interrupting someone for, and neither needs to know the
             // other.
             let notifier = ThresholdNotifier(
+                warningThreshold: { [weak preferences] in preferences?.ceilingWarningThreshold ?? 80 },
                 isMuted: { [weak preferences] in preferences?.isMutedAlerts(for: $0) ?? false },
                 deliver: { [weak self] in self?.announceThreshold($0) }
             )
@@ -923,30 +1037,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // of a preference as much as of the account, and the store keeps
             // what the vendor said. Paired with the preference so flipping the
             // toggle redraws at once, without a fetch. The weekly-first ring
-            // is laid the same way, and for the same reasons — see `drawn`.
+            // and the fullest-limit ring are laid the same way, and for the
+            // same reasons — see `drawn`.
             // Auto-order rides along after the derivations, so "most left"
             // means the window actually leading each ring.
             // The preferences ride as one publisher: `combineLatest` takes four
-            // publishers at most, and the snapshots plus the four display
-            // choices are five.
+            // publishers at most, and the snapshots plus the five display
+            // choices are six, so the two ring-lead choices are nested.
             let displayOptions = preferences.$claudeDailyPaceRing.combineLatest(
-                preferences.$weeklyHeadline, preferences.$ringOrder,
-                preferences.$hideDepletedAccounts)
+                preferences.$weeklyHeadline.combineLatest(preferences.$fullestLimitHeadline),
+                preferences.$ringOrder, preferences.$hideDepletedAccounts)
             store.$notchSnapshots
                 .combineLatest(displayOptions)
                 .receive(on: RunLoop.main)
                 .sink { [weak fleet] snapshots, options in
-                    let (paced, weekly, order, hideDepleted) = options
+                    let (paced, (weekly, fullest), order, hideDepleted) = options
                     // Before the derivations: the daily pace ring is advisory,
                     // not a spending gate, and judging off it would hide an
                     // account that overspent today's share while the session
                     // still has room.
                     let usable = hideDepleted ? snapshots.filter { !$0.isDepleted } : snapshots
-                    var drawn = Self.drawn(usable, weekly: weekly, paced: paced)
-                    switch order {
+                    var drawn = Self.drawn(usable, weekly: weekly, paced: paced,
+                                           fullest: fullest)
+                    switch order.canonical {
                     case .deficit:   drawn = ProviderOrder.byBurnDeficit(drawn, now: Date())
+                    case .expiring:  drawn = ProviderOrder.byExpiringFirst(drawn, now: Date())
                     case .remaining: drawn = ProviderOrder.byRemainingUsage(drawn)
                     case .manual:    break
+                    default:         break
                     }
                     fleet?.setSnapshots(drawn)
                 }
@@ -962,12 +1080,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             store.$snapshots
                 .combineLatest(preferences.$claudeDailyPaceRing)
                 .receive(on: RunLoop.main)
-                .sink { [weak statusItem] snapshots, paced in
+                .sink { [weak statusItem, weak preferences] snapshots, paced in
                     let snapshots = DailyPace.apply(to: snapshots, enabled: paced)
                     statusItem?.snapshots = snapshots
                     notifier.observe(snapshots)
                     resetWatcher.observe(snapshots)
                     limitWatcher.observe(snapshots)
+                    for snapshot in snapshots {
+                        if let used = snapshot.headline?.used, used > 0 {
+                            preferences?.recordPeakUsage(providerID: snapshot.id, used: used)
+                        }
+                    }
                 }
                 .store(in: &cancellables)
             store.start()
@@ -985,9 +1108,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // and logs the API calls it makes — for finding an undocumented
             // endpoint by watching the site rather than guessing at path names.
             if let target = ProcessInfo.processInfo.environment["CODENOTCH_DISCOVER"],
-               let url = URL(string: target),
-               let provider = webProviders.first(where: { url.host?.contains($0.id) == true })
-                   ?? webProviders.first {
+               let url = URL(string: target) {
+                let provider = ([deepSeek] + webProviders).first(where: { url.host?.contains($0.id) == true })
+                    ?? deepSeek
                 Task {
                     let calls = await provider.recordCalls(on: url)
                     Log.usage.notice("discovered: \(calls.joined(separator: "  "), privacy: .public)")
@@ -1000,10 +1123,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // still working without you switching to it.
         var monitors: [String: any AgentActivityMonitor] = [
             "cursor": CursorActivityMonitor(),
-            "grok": GrokActivityMonitor(),
             "gemini-api": GeminiAPIActivityMonitor(),
             "kimi": KimiActivityMonitor(),
         ]
+        for profile in grokProfiles {
+            monitors[profile.id] = GrokActivityMonitor(
+                activeURL: profile.configDirectory.appendingPathComponent("active_sessions.json"),
+                sessionsRoot: profile.configDirectory.appendingPathComponent("sessions")
+            )
+        }
         for profile in antigravityProfiles {
             monitors[profile.id] = AntigravityActivityMonitor(profile: profile)
         }
@@ -1018,6 +1146,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             claudeMonitorsByProfile.append((profile, monitor))
             monitors[profile.id] = monitor
         }
+        codedockMonitors = claudeMonitorsByProfile
+        applyCodedock()
 
         // With one profile there is nothing to attribute: every session in the
         // directory is that account's, by definition. With two or more there
@@ -1236,14 +1366,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         fleet.apply(watchLimit: preferences.watchLimit, criticalLimit: preferences.criticalLimit)
         fleet.apply(colorTransitionStyle: preferences.colorTransitionStyle)
         fleet.apply(busyIndicatorStyle: preferences.busyIndicatorStyle)
+        fleet.apply(typographyScale: preferences.fontSizeOption.scale)
         fleet.apply(weeklyRing: preferences.weeklyRing)
         fleet.apply(weeklyRingDashed: preferences.weeklyRingDashed)
         fleet.apply(showsNotchReadings: preferences.showsNotchReadings)
         fleet.apply(weeklyReading: preferences.weeklyReading)
         fleet.apply(showsRemainingInNotch: preferences.showsRemainingInNotch)
         fleet.apply(shutRingsWhenSpent: preferences.shutRingsWhenSpent)
-        fleet.apply(foldsForFullScreen: preferences.foldsForFullScreen)
-        fleet.apply(surfaceStyle: preferences.notchSurfaceStyle)
+        fleet.apply(autoHideMode: preferences.autoHideMode)
+        fleet.apply(keepOpenWhileSessionActive: preferences.keepOpenWhileSessionActive)
+        fleet.apply(surfaceStyle:preferences.notchSurfaceStyle)
         fleet.apply(deepSeekPricingEnabled: preferences.deepSeekPricingEnabled)
         fleet.apply(deepSeekPricingSchedule: preferences.deepSeekPricingSchedule)
         fleet.show()

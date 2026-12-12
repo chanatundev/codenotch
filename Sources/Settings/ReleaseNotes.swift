@@ -32,6 +32,122 @@ enum ReleaseNotes {
     static var all: [ReleaseNote] {
         [
             ReleaseNote(
+                version: "1.28.0",
+                headline: L10n.t("Cursor reads again on its newest builds, sign-in buttons find their tools, and a ring that can lead with the fullest limit."),
+                changes: [
+                    ReleaseNote.Change(
+                        title: L10n.t("Cursor, signed in"),
+                        detail: L10n.t("Recent Cursor builds encrypt their sign-in token; Codenotch now opens it, so the ring no longer asks you to sign in while the editor is signed in. The first read may ask once for Keychain access to Cursor Safe Storage.")
+                    ),
+                    ReleaseNote.Change(
+                        title: L10n.t("Sign-in buttons find their tools"),
+                        detail: L10n.t("Sign in to Grok and Codex now run the tool by its full path, so a tool installed outside your terminal's PATH no longer says \"command not found\".")
+                    ),
+                    ReleaseNote.Change(
+                        title: L10n.t("The fullest limit on the ring"),
+                        detail: L10n.t("Turn on Ring shows the fullest limit in Settings → Appearance, and the main ring follows whichever window — session, week or month — is closest to running out.")
+                    ),
+                    ReleaseNote.Change(
+                        title: L10n.t("More"),
+                        detail: L10n.t("A readable pace tick on yellow and green bars; cards stay dark over a light window; DeepSeek's whole balance under its ring; Activity prices Codex and Claude sessions correctly; token streaks on Buddhist and Japanese calendars; limit alerts on remaining budgets; and a running Antigravity step reads as work.")
+                    ),
+                ]
+            ),
+            ReleaseNote(
+                version: "1.27.0",
+                headline: L10n.t("Codedock: a pill beside the Dock to talk to your Claude Code sessions without leaving what you are doing."),
+                changes: [
+                    ReleaseNote.Change(
+                        title: L10n.t("Codedock"),
+                        detail: L10n.t("Turn it on in Settings → Appearance → Codedock. It shows the session's usage ring and what Claude is doing right now, and sends what you type straight into its terminal — VS Code, Cursor, Terminal, iTerm2 and more.")
+                    ),
+                    ReleaseNote.Change(
+                        title: L10n.t("Every session, one click away"),
+                        detail: L10n.t("Step through sessions by their repository, or open the list grouped by repository and branch.")
+                    ),
+                    ReleaseNote.Change(
+                        title: L10n.t("Slash commands, questions and the conversation"),
+                        detail: L10n.t("Type / for Claude Code's commands, /model and others with their options; answer Claude's questions; open the latest exchange; and stop a turn with Esc.")
+                    ),
+                    ReleaseNote.Change(
+                        title: L10n.t("Images inline"),
+                        detail: L10n.t("Paste or drop an image and it sits in the sentence as a small frame.")
+                    ),
+                    ReleaseNote.Change(
+                        title: L10n.t("Your look"),
+                        detail: L10n.t("Dark, Match the Dock, Flat Black or Flat White, on the left or the right of the Dock.")
+                    ),
+                    ReleaseNote.Change(
+                        title: L10n.t("More"),
+                        detail: L10n.t("A Claude session with a shell left running in the background now reads as ready, not working.")
+                    ),
+                ]
+            ),
+            ReleaseNote(
+                version: "1.26.0",
+                headline: L10n.t("The notch folds into the Mac's own cutout and joins it as one liquid shape, menu bar bars, a font size setting, and Korean, Ukrainian and Chinese brought up to date."),
+                changes: [
+                    ReleaseNote.Change(
+                        title: L10n.t("One with the camera notch"),
+                        detail: L10n.t("Folded, the notch is exactly the Mac's own cutout. Dragged onto it, it joins as one shape that stretches across the camera, with no gaps or cut-off ends in screenshots. It also stays open while a session is active.")
+                    ),
+                    ReleaseNote.Change(
+                        title: L10n.t("Menu bar indicators"),
+                        detail: L10n.t("Show usage as bars in the menu bar, coloured by your Watch and Critical settings.")
+                    ),
+                    ReleaseNote.Change(
+                        title: L10n.t("Font size"),
+                        detail: L10n.t("A setting for larger, more legible text in the notch and its cards.")
+                    ),
+                    ReleaseNote.Change(
+                        title: L10n.t("Rings that say more"),
+                        detail: L10n.t("A deficit marker on the ring, and a ring that shuts once a monthly allowance is spent.")
+                    ),
+                    ReleaseNote.Change(
+                        title: L10n.t("Providers"),
+                        detail: L10n.t("MiMo's Token Plan, DeepSeek's balance with an API key, OpenCode Go, several codex-auth accounts, Codex weekly limits on prolite plans, MiniMax China, Claude Code installed from npm, and Manual gets its own icon.")
+                    ),
+                    ReleaseNote.Change(
+                        title: L10n.t("Languages"),
+                        detail: L10n.t("Korean, Ukrainian and Simplified Chinese are up to date.")
+                    ),
+                    ReleaseNote.Change(
+                        title: L10n.t("Windows"),
+                        detail: L10n.t("Mistral, Cursor's sealed session and weekly allowance, Claude sign-ins that ask again when they can no longer renew, hooks that never start the app, and a reset card that follows the taskbar strip.")
+                    ),
+                ]
+            ),
+            ReleaseNote(
+                version: "1.25.0",
+                headline: L10n.t("Claude sessions named by their title, a lighter cost indexer, Krea, Japanese brought up to date, and a Windows taskbar strip drawn like the notch."),
+                changes: [
+                    ReleaseNote.Change(
+                        title: L10n.t("Sessions by title"),
+                        detail: L10n.t("Claude Code sessions carry their own title instead of the folder name.")
+                    ),
+                    ReleaseNote.Change(
+                        title: L10n.t("Lighter on big histories"),
+                        detail: L10n.t("The cost indexer checks each transcript far more cheaply, and costs react only when a usage reading changes.")
+                    ),
+                    ReleaseNote.Change(
+                        title: L10n.t("Krea and Xiaomi MiMo"),
+                        detail: L10n.t("A Krea AI ring, and a MiMo preset for Custom Endpoints.")
+                    ),
+                    ReleaseNote.Change(
+                        title: L10n.t("Several Grok accounts"),
+                        detail: L10n.t("One ring per Grok home directory.")
+                    ),
+                    ReleaseNote.Change(
+                        title: L10n.t("日本語"),
+                        detail: L10n.t("The Japanese translation is up to date.")
+                    ),
+                    ReleaseNote.Change(
+                        title: L10n.t("More"),
+                        detail: L10n.t("Claude plans with only weekly limits read again, the lone Claude ring is named when Claude Desktop uses another account, remote Claude readings are reused for five minutes, Kiro never sends /usage to the model, Kimi monthly quotas, MiniMax China keys, and Grok Bot readings dim past their reset. Rings in deficit sort by the soonest expiry.")
+                    ),
+                ]
+            ),
+            ReleaseNote(
                 version: "1.24.0",
                 headline: L10n.t("A menu bar that does more: provider cards, a waiting dot, your choice of width, order and click. Plus Spanish, Higgsfield, and rings ordered by what is about to expire."),
                 changes: [
